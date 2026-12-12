@@ -1,10 +1,12 @@
 # Kathmandu Flow
 
+**[Open the traffic playground](https://devshashwat.github.io/kathmandu-flow/#/playground)** · [Try the Braess lesson](https://devshashwat.github.io/kathmandu-flow/#/learn) · [Explore the data](https://devshashwat.github.io/kathmandu-flow/#/open-data)
+
 **Understand the traffic. Redesign the city.**
 
 Kathmandu Flow is a browser-first traffic playground for Kathmandu Metropolitan City. Explore mapped streets, close or reopen a road as a hypothetical change, and compare how two assignment models redistribute synthetic demand. The Learn view uses the same solver to explain Braess’s paradox.
 
-![Kathmandu Flow atlas with a road inspector and modeled traffic](docs/screenshots/explore.png)
+[![Open the Kathmandu Flow traffic playground](docs/screenshots/explore.png)](https://devshashwat.github.io/kathmandu-flow/#/playground)
 
 ## Try a closure
 
@@ -47,4 +49,4 @@ User equilibrium routes demand toward individually cheapest paths as links becom
 
 See [Contributing](CONTRIBUTING.md) for development workflow, math changes, and data issues. Code uses the [MIT License](LICENSE). Source data and fonts have separate terms in the [Data Policy](DATA_POLICY.md) and [Notices](NOTICE.md).
 
-The default hosting target is GitHub Pages with a manual publish workflow and a relative asset base. The app has no recurring service requirement. [GitHub Pages limits](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits) · [GitHub Actions billing and usage](https://docs.github.com/en/actions/concepts/billing-and-usage)
+GitHub Pages serves the static build from the root of the `gh-pages` branch. The source lives on `main`. The app has no recurring service requirement. [GitHub Pages limits](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits) · [GitHub Actions billing and usage](https://docs.github.com/en/actions/concepts/billing-and-usage)
