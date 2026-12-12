@@ -36,26 +36,26 @@ export type RoadState = ReturnType<typeof roadState>
 export const initialCenter: [number, number] = [85.3243, 27.7085]
 
 export const mapColors = {
-  paper: '#eeeae0',
-  park: '#dce4d3',
-  water: '#b2ccd0',
-  district: '#b47a67',
-  localCasing: '#e0d8c9',
-  localRoad: '#fbf8f0',
-  primaryCasing: '#cdb7a4',
-  primaryRoad: '#f5e4cb',
-  free: '#38736d',
-  moderate: '#ac661f',
-  heavy: '#a44836',
-  closed: '#382b26',
-  selected: '#a33127',
-  decrease: '#38736d',
-  increase: '#a44836',
+  paper: '#edf1f1',
+  park: '#d2e5d7',
+  water: '#8ac9e1',
+  district: '#798890',
+  localCasing: '#d5dede',
+  localRoad: '#ffffff',
+  primaryCasing: '#aebdc2',
+  primaryRoad: '#ffffff',
+  free: '#097c70',
+  moderate: '#df8b10',
+  heavy: '#ea4324',
+  closed: '#151617',
+  selected: '#141414',
+  decrease: '#097c70',
+  increase: '#ea4324',
 }
 
 export function mapZoom(width: number, height: number) {
   const scale = Math.min(width / 840, height / 570)
-  return Math.max(10.95, Math.min(12.3, 12.04 + Math.log2(Math.max(scale, 0.45))))
+  return Math.max(10.95, Math.min(12.3, 11.96 + Math.log2(Math.max(scale, 0.45))))
 }
 
 export function isPrimary(highway: string) {

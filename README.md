@@ -10,7 +10,7 @@ Kathmandu Flow is a browser-first traffic playground for Kathmandu Metropolitan 
 
 ## Try a closure
 
-1. On the home screen, choose **Try a Kanti Path closure**. It closes one segment in your scenario and runs the model.
+1. Open the playground and select **Simulate closure**. The first experiment closes a stretch of Kanti Path and runs the model. Pick another road on the map or search by its English or Nepali name to try the same experiment there.
 2. Choose **See what changed**. The comparison lists the largest increases and decreases on named streets. Each number describes one direction on a segment. The map shows where traffic moved.
 3. Select **Undo** to restore the previous scenario. To try another street, use **Road search**, choose a segment, select **Close road**, then **Run simulation** and **See what changed**.
 

@@ -145,7 +145,8 @@ test.describe('touch viewport', () => {
 
 test('runs a reversible Kanti Path example directly from the home page', async ({ page }) => {
   await page.goto('./')
-  await page.getByRole('button', { name: 'Try a Kanti Path closure' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Kanti Path')
+  await page.getByRole('button', { name: 'Simulate closure' }).click()
   await page.getByRole('button', { name: 'See what changed' }).click({ timeout: simulationTimeout })
   await expect(page.getByRole('heading', { name: 'Where traffic shifted' })).toBeVisible({
     timeout: simulationTimeout,
@@ -156,6 +157,22 @@ test('runs a reversible Kanti Path example directly from the home page', async (
     'true',
   )
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Try a Kanti Path closure' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Simulate closure' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Where traffic shifted' })).toHaveCount(0)
+})
+
+test('the closure question and shortcut follow the road selected in search', async ({ page }) => {
+  await openWorkspace(page)
+  await page.getByRole('button', { name: 'Pick another road' }).click()
+  await expect(roadSearch(page)).toBeFocused()
+  await selectRoad(page)
+  const street = await page.locator('.inspector-summary h3').innerText()
+  expect(street).toMatch(/ring road/i)
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(street)
+  await page.getByRole('button', { name: 'Simulate closure' }).click()
+  await expect(page.getByRole('button', { name: 'Reopen road' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'See what changed' })).toBeVisible({
+    timeout: simulationTimeout,
+  })
+  await expect(page.locator('.inspector-summary h3')).toHaveText(street)
 })

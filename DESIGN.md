@@ -4,26 +4,28 @@ Open directly into a civic atlas that invites experimentation. The map leads the
 
 ## Visual language
 
-Use warm paper surfaces, dark ink, a restrained clay accent and light cartographic linework. Panels have an 8 px radius, thin neutral borders and a low shadow. The desktop workbench has 13 px gaps with 35 px outer gutters. Refer to [the CSS tokens](src/design/styles.css) for the current palette and spacing.
+The first screen pairs a question about the selected street with an interactive map. Keep the question, action, and street illustration on the same white surface. The black line drawing shows a bus and scooter in front of Kathmandu's pagodas. Vermilion ties the bus, road underline, and active navigation to the same palette. Reserve solid black buttons for the experiment and run actions. Separate road editing and results with rules. Keep shadows for controls floating over the map.
 
-| Role              | Color     |
-| ----------------- | --------- |
-| Paper             | `#f7f5ef` |
-| Panel             | `#fdfcf8` |
-| Ink               | `#292a23` |
-| Muted ink         | `#64645b` |
-| Rules and borders | `#dfdbcf` |
-| Clay accent       | `#a1372c` |
-| Forest status     | `#345a4b` |
-| Keyboard focus    | `#215d8b` |
+| Role                | Color     |
+| ------------------- | --------- |
+| Paper               | `#ffffff` |
+| Ink                 | `#101112` |
+| Muted ink           | `#505458` |
+| Rules               | `#d6d9da` |
+| Illustration accent | `#ff4829` |
+| Action text         | `#c12d14` |
+| Open road           | `#006b5c` |
+| Keyboard focus      | `#165fbd` |
 
 The Latin typeface is Instrument Sans Variable, with Noto Sans Devanagari for Nepali text and Noto Sans as another fallback. Font files load from the app bundle. Attributions and redistribution terms accompany the code notices. Place names remain readable at body size and get the correct language attribute when supplied in an alternate script.
 
-Keep local road geometry visually coherent at each zoom level. Distinguish geographic context from roads in the directed model. Roads affected by simulation have a clearly named layer and legend. The modeled V/C ladder uses thin teal below 0.55, medium amber from 0.55 to below 0.85, and thick clay from 0.85 upward. These visual breakpoints are display categories. Closed links use a dashed dark stroke, selected links use a halo, and the change map uses solid and dashed lines to show direction of change. Modeled outcomes and hypothetical edits carry visible labels alongside any hue or line changes.
+Keep local road geometry visually coherent at each zoom level. Distinguish geographic context from roads in the directed model. Roads affected by simulation have a clearly named layer and legend. The modeled V/C ladder uses thin teal below 0.55, medium amber from 0.55 to below 0.85, and thick red from 0.85 upward. These visual breakpoints are display categories. Closed links use a dashed dark stroke, selected links use a halo, and the change map uses solid and dashed lines to show direction of change. Modeled outcomes and hypothetical edits carry visible labels alongside any hue or line changes.
 
 ## Interaction
 
-On desktop, place navigation above the map workspace. Group scenario controls together and keep road inspection adjacent to the map. Below 950 px wide, span the map above the two control columns. On phones at 600 px and narrower, stack the map with road search, inspector, scenario controls and results. Keep comparison tables scrollable in their own labeled regions. Provide a complete touch and keyboard path from road selection to closure, solve and comparison.
+On desktop, start with the street question and the map side by side. The road label stays anchored as the map moves. Use the map search or pick a road directly. A single action runs a hypothetical closure of the selected segment. The strip below the map supports manual closures, inspection, model settings and history. Keep the road details expandable.
+
+At 900 px and below, span the map across the workspace. On phones, keep the search and layers above the road network. Preserve a complete touch and keyboard path from road selection to closure, solve and comparison. Show all four comparison columns on small screens.
 
 Use native buttons and inputs, meaningful names, visible focus, and live status for a simulation. Prefer an explicit state label to an icon alone. Preserve data tables and text summaries alongside comparisons and lesson graphics. Keep interactions readable when reduced motion is enabled and allow roads to be selected from a list without the map canvas.
 

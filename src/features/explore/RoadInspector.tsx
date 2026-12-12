@@ -39,8 +39,8 @@ export function RoadInspector({
 }) {
   return (
     <aside className="inspector panel" aria-labelledby="road-inspector-title">
-      <div className="panel-heading">
-        <h2 id="road-inspector-title" tabIndex={-1}>
+      <div className="inspector-heading">
+        <h2 className="sr-only" id="road-inspector-title" tabIndex={-1}>
           <Icon name="info" size={17} /> Road inspector
         </h2>
         {road && (
@@ -67,7 +67,7 @@ export function RoadInspector({
           <div className="inspector-summary">
             <div className={closed ? 'road-state closed' : 'road-state'}>
               <span />
-              {closed ? 'Closed in scenario' : 'Open in scenario'}
+              {closed ? 'Closed' : 'Open'}
             </div>
             <h3>{road.name}</h3>
             {road.nameNe && road.nameNe !== road.name && (
@@ -76,43 +76,10 @@ export function RoadInspector({
               </p>
             )}
             <p className="road-class">
-              {roadClass(road.highway)} <span>·</span> {distance(road.lengthMeters)}
+              {roadClass(road.highway)} · {distance(road.lengthMeters)} ·{' '}
+              {road.direction === 'one-way' ? 'One-way' : 'Two-way'}
             </p>
           </div>
-          <dl className="inspection-facts">
-            <div>
-              <dt>Direction</dt>
-              <dd>{road.direction === 'one-way' ? 'One-way' : 'Two-way'}</dd>
-            </div>
-            <div>
-              <dt>Speed</dt>
-              <dd>{integer.format(road.speedKph)} km/h</dd>
-            </div>
-            <div>
-              <dt>Capacity</dt>
-              <dd>{integer.format(road.capacityPcuPerHour)} PCU/h</dd>
-            </div>
-            <div>
-              <dt>Modeled flow</dt>
-              <dd>
-                {closed
-                  ? '0 PCU/h'
-                  : reading
-                    ? `${integer.format(reading.flowPcuPerHour)} PCU/h`
-                    : '—'}
-              </dd>
-            </div>
-            <div>
-              <dt>Travel time</dt>
-              <dd>{closed ? 'Closed' : minutes(reading?.travelTimeSeconds)}</dd>
-            </div>
-            <div>
-              <dt>Volume / capacity</dt>
-              <dd>
-                {closed ? 'Closed' : reading ? number.format(reading.volumeCapacityRatio) : '—'}
-              </dd>
-            </div>
-          </dl>
           <button
             className={closed ? 'button reopen-button' : 'button close-road-button'}
             type="button"
@@ -124,9 +91,42 @@ export function RoadInspector({
           </button>
           <details className="provenance">
             <summary>
-              <Icon name="data" size={15} /> Segment data &amp; assumptions{' '}
-              <Icon name="down" size={14} />
+              <Icon name="data" size={15} /> Road details <Icon name="down" size={14} />
             </summary>
+            <dl className="inspection-facts">
+              <div>
+                <dt>Direction</dt>
+                <dd>{road.direction === 'one-way' ? 'One-way' : 'Two-way'}</dd>
+              </div>
+              <div>
+                <dt>Speed</dt>
+                <dd>{integer.format(road.speedKph)} km/h</dd>
+              </div>
+              <div>
+                <dt>Capacity</dt>
+                <dd>{integer.format(road.capacityPcuPerHour)} PCU/h</dd>
+              </div>
+              <div>
+                <dt>Modeled flow</dt>
+                <dd>
+                  {closed
+                    ? '0 PCU/h'
+                    : reading
+                      ? `${integer.format(reading.flowPcuPerHour)} PCU/h`
+                      : '—'}
+                </dd>
+              </div>
+              <div>
+                <dt>Travel time</dt>
+                <dd>{closed ? 'Closed' : minutes(reading?.travelTimeSeconds)}</dd>
+              </div>
+              <div>
+                <dt>Volume / capacity</dt>
+                <dd>
+                  {closed ? 'Closed' : reading ? number.format(reading.volumeCapacityRatio) : '—'}
+                </dd>
+              </div>
+            </dl>
             <dl>
               <div>
                 <dt>Geometry</dt>

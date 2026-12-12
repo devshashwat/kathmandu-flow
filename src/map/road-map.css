@@ -6,8 +6,8 @@
   min-width: 0;
   min-height: 16rem;
   overflow: hidden;
-  background: #eeeae0;
-  color: #302720;
+  background: #edf1f1;
+  color: #101112;
 }
 
 .kf-road-map-host,
@@ -32,10 +32,10 @@
   bottom: 2.25rem;
   left: 1rem;
   display: grid;
-  border: 1px solid #c8bbaa;
+  border: 1px solid #dadfdf;
   border-radius: 0.25rem;
-  background: #fcf9f1;
-  box-shadow: 0 2px 6px #33261915;
+  background: #ffffff;
+  box-shadow: 0 2px 6px #10172014;
 }
 
 .kf-map-controls button {
@@ -47,7 +47,7 @@
   place-items: center;
   border: 0;
   background: transparent;
-  color: #382c22;
+  color: #101112;
   cursor: pointer;
   font:
     500 1.25rem/1 system-ui,
@@ -55,11 +55,11 @@
 }
 
 .kf-map-controls button + button {
-  border-top: 1px solid #ded3c5;
+  border-top: 1px solid #d9dede;
 }
 
 .kf-map-controls button:hover {
-  background: #eae0d2;
+  background: #edf2f2;
 }
 
 .kf-map-controls button:focus-visible,
@@ -92,8 +92,8 @@
   bottom: 0.45rem;
   padding: 0.15rem 0.32rem;
   border-radius: 2px;
-  background: #f9f5ebee;
-  color: #645b51;
+  background: #ffffffee;
+  color: #434b4d;
   font-size: 0.6875rem;
   line-height: 1.35;
 }
@@ -107,9 +107,9 @@
 .kf-road-map .maplibregl-ctrl-scale {
   margin-left: 1rem;
   margin-bottom: 0.57rem;
-  border-color: #5e5448;
-  background: #fbf6eccc;
-  color: #5e5448;
+  border-color: #364345;
+  background: #ffffffcc;
+  color: #364345;
   font:
     500 0.625rem/1.15 system-ui,
     sans-serif;
@@ -125,10 +125,10 @@
   max-width: calc(100% - 1.75rem);
   transform: translateX(-50%);
   padding: 0.5rem 0.75rem;
-  border: 1px solid #c8bbaa;
+  border: 1px solid #dadfdf;
   border-radius: 0.25rem;
-  background: #fcf9f1;
-  color: #594b3d;
+  background: #ffffff;
+  color: #394749;
   font-size: 0.75rem;
   line-height: 1.35;
 }
@@ -152,4 +152,48 @@
   .kf-road-map .maplibregl-ctrl-scale {
     margin-left: 0.65rem;
   }
+}
+.kf-caption {
+  position: absolute;
+  pointer-events: none;
+  transform: translate(-50%, calc(-100% - 24px));
+  background: #141414;
+  color: white;
+  font-size: 14px;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  padding: 6px 10px;
+  font-weight: 650;
+  max-width: min(185px, 50%);
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+.kf-caption::before,
+.kf-caption::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: calc(50% + var(--pin-x, 0px));
+  transform: translateX(-50%);
+  background: #141414;
+}
+.kf-caption::before {
+  width: 2px;
+  height: 24px;
+}
+.kf-caption::after {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 2px solid white;
+  top: calc(100% + 17px);
+}
+.kf-caption.below {
+  transform: translate(-50%, 24px);
+}
+.kf-caption.below::before {
+  top: -24px;
+}
+.kf-caption.below::after {
+  top: -30px;
 }

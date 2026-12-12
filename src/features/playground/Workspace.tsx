@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { Icon } from '../../components/Icon'
-import { integer } from '../../components/Labels'
+import { CityStreet } from './CityStreet'
+import { distance, integer } from '../../components/Labels'
 import { mapContextUrl } from '../../data'
 import { RoadMap } from '../../map/RoadMap'
 import { defaultRoad, RoadSearch } from '../explore/RoadSearch'
@@ -54,16 +55,18 @@ export function Workspace({ mode }: { mode: 'explore' | 'playground' }) {
   function runScenario() {
     setMapView('experiment')
     void experiment.run().then((finished) => {
-      if (finished && tab === 'compare') setMapView('change')
+      if (finished) {
+        setTab('compare')
+        setMapView('change')
+      }
     })
   }
 
   async function tryExample() {
-    if (!initial || running || closedEdges.size) return
-    setSelectedId(initial.id)
+    if (!selectedRoad || running || closedEdges.size) return
     setMapView('experiment')
     setTab('compare')
-    if (await experiment.runExample(initial)) {
+    if (await experiment.runExample(selectedRoad)) {
       setMapView('change')
     }
   }
@@ -94,269 +97,94 @@ export function Workspace({ mode }: { mode: 'explore' | 'playground' }) {
 
   return (
     <div className="workspace page-frame">
-      <div className="workspace-intro">
-        <div>
-          <div className="place-line">
-            <Icon name="pin" size={15} /> Kathmandu, Nepal
-          </div>
-          <h1>{isPlaying ? 'Traffic playground' : 'Explore Kathmandu'}</h1>
-          <p>
-            {closedEdges.size === 0
-              ? 'Select a road to close it, or try a sample closure to see where traffic moves.'
-              : result
-                ? 'Compare the two maps or see which roads gained the most traffic below.'
-                : running
-                  ? 'Calculating how traffic moves around your closure…'
-                  : 'Run the simulation to see how traffic responds to your changes.'}
-          </p>
-        </div>
-        <div className="workspace-actions">
-          {initial && closedEdges.size === 0 && !running && (
-            <button type="button" className="button example-button" onClick={tryExample}>
-              <Icon name="play" size={15} /> Try a {initial.name} closure
-            </button>
-          )}
-          {result && (
-            <button type="button" className="button example-button" onClick={showComparison}>
-              <Icon name="compare" size={15} /> See what changed
-            </button>
-          )}
-          <div className="workspace-status">
-            <span className="badge map-data-badge">
-              <span />
-              {bundle?.manifest.network.source === 'OpenStreetMap'
-                ? 'OSM road network'
-                : loading
-                  ? 'Loading network'
-                  : loadError
-                    ? 'Network unavailable'
-                    : 'Synthetic road network'}
-            </span>
-            <span className="badge demand-badge">
-              <Icon name="flask" size={14} /> Synthetic demand
-            </span>
-          </div>
-        </div>
-      </div>
-
-      <div className="mobile-tools" aria-label="Quick workspace controls" role="group">
-        <button
-          className="button"
-          type="button"
-          onClick={() => document.getElementById('road-search')?.focus()}
-        >
-          <Icon name="search" size={16} /> Find road
-        </button>
-        <button className="button" type="button" onClick={showComparison}>
-          <Icon name="compare" size={16} /> Compare results
-        </button>
-        {running ? (
-          <button className="button primary-button" type="button" onClick={experiment.cancel}>
-            <Icon name="stop" size={15} /> Stop
-          </button>
-        ) : (
-          <button
-            className="button primary-button"
-            type="button"
-            disabled={!bundle}
-            onClick={runScenario}
-          >
-            <Icon name="play" size={15} /> Run
-          </button>
-        )}
-      </div>
-
       <div className="workbench">
-        <aside className="scenario-panel panel" aria-labelledby="scenario-title">
-          <div className="panel-heading">
-            <h2 id="scenario-title">
-              <Icon name="flask" size={17} /> Scenario
-            </h2>
-            <details className="scenario-actions" ref={actionMenu}>
-              <summary className="icon-button" aria-label="Scenario actions">
-                <Icon name="menu" size={18} />
-              </summary>
-              <div className="actions-menu">
-                <button
-                  type="button"
-                  disabled={!bundle}
-                  onClick={() => {
-                    experiment.downloadScenario()
-                    if (actionMenu.current) actionMenu.current.open = false
-                  }}
-                >
-                  <Icon name="download" size={16} /> Export scenario
-                </button>
-                <button
-                  type="button"
-                  disabled={!bundle}
-                  onClick={() => {
-                    filePicker.current?.click()
-                    if (actionMenu.current) actionMenu.current.open = false
-                  }}
-                >
-                  <Icon name="upload" size={16} /> Import scenario
-                </button>
-                <button
-                  type="button"
-                  disabled={!experiment.canUndo && !closedEdges.size && settings.mode === 'ue'}
-                  onClick={() => {
-                    experiment.reset()
-                    setMapView('experiment')
-                    if (actionMenu.current) actionMenu.current.open = false
-                  }}
-                >
-                  <Icon name="reset" size={16} /> Reset scenario
-                </button>
-              </div>
-            </details>
-            <input
-              ref={filePicker}
-              className="sr-only"
-              type="file"
-              aria-label="Scenario file"
-              tabIndex={-1}
-              accept=".json,application/json"
-              onChange={(event) => {
-                const file = event.currentTarget.files?.[0]
-                if (file) void handleImport(file)
-                event.currentTarget.value = ''
-              }}
-            />
-          </div>
-          <div className="scenario-body">
-            <div className="scenario-caption">
-              <span className="scenario-icon">
-                <Icon name="map" size={18} />
+        <section className="workspace-intro">
+          <div className="question">
+            <h1 className={selectedRoad && selectedRoad.name.length > 17 ? 'long-road' : undefined}>
+              <span className="sr-only">
+                {isPlaying ? 'Traffic playground' : 'Explore Kathmandu'}.{' '}
               </span>
-              <div>
-                <div className="scenario-name">{settings.name}</div>
-                <p>
-                  {closedRoads.length
-                    ? `${integer.format(closedRoads.length)} ${closedRoads.length === 1 ? 'road' : 'roads'} closed`
-                    : 'No roads closed'}
-                </p>
-              </div>
+              {running ? (
+                'Finding new routes…'
+              ) : result ? (
+                'Where did traffic go?'
+              ) : closedRoads.length ? (
+                closedRoads.length === 1 ? (
+                  <>{closedRoads[0].name} is closed.</>
+                ) : (
+                  <>{integer.format(closedRoads.length)} roads closed.</>
+                )
+              ) : selectedRoad ? (
+                <>
+                  What if <br className="question-break" />
+                  we closed <span className="road-underline">{selectedRoad.name}?</span>
+                </>
+              ) : (
+                'How does Kathmandu move?'
+              )}
+            </h1>
+            <p>
+              {running ? (
+                'Calculating travel times across Kathmandu.'
+              ) : result ? (
+                'Compare travel times and see which streets gained or lost traffic.'
+              ) : closedRoads.length ? (
+                'Run the model to see how traffic moves around your closure.'
+              ) : selectedRoad ? (
+                <>
+                  Trace the detours around this {distance(selectedRoad.lengthMeters)} stretch using
+                  simulated trips across Kathmandu.
+                </>
+              ) : (
+                'Choose a street on the map to try a road closure.'
+              )}
+            </p>
+            <div className="workspace-actions">
+              {selectedRoad && !closedEdges.size && !running && !result && (
+                <button type="button" className="button example-button" onClick={tryExample}>
+                  Simulate closure
+                </button>
+              )}
+              {running && (
+                <button className="button example-button" type="button" onClick={experiment.cancel}>
+                  Stop
+                </button>
+              )}
+              {!result && closedRoads.length > 0 && !running && (
+                <button className="button example-button" type="button" onClick={runScenario}>
+                  Run and compare
+                </button>
+              )}
+              {result && (
+                <button type="button" className="button example-button" onClick={showComparison}>
+                  See what changed
+                </button>
+              )}
+              <button
+                className="choose-road"
+                type="button"
+                onClick={() => document.getElementById('road-search')?.focus()}
+              >
+                {selectedRoad ? 'Pick another road' : 'Find a road'}
+              </button>
             </div>
+          </div>
+          <CityStreet />
+        </section>
+        <section className="map-panel panel" aria-labelledby="network-title">
+          <div className="map-surface">
             <RoadSearch
               roads={roads}
               selectedId={selectedRoad?.id ?? null}
               closedIds={closedRoadIds}
               onSelect={(id) => {
                 setSelectedId(id)
-                if (window.matchMedia('(max-width: 600px)').matches) {
+                if (window.matchMedia('(max-width: 760px)').matches) {
                   document.getElementById('road-inspector-title')?.focus()
                 }
               }}
             />
-            <div className="scenario-method">
-              <label className="field-label" htmlFor="assignment-mode">
-                Assignment model
-              </label>
-              <div className="select-wrap">
-                <select
-                  id="assignment-mode"
-                  value={settings.mode}
-                  onChange={(event) => {
-                    experiment.setMode(event.currentTarget.value === 'so' ? 'so' : 'ue')
-                    setMapView('experiment')
-                  }}
-                >
-                  <option value="ue">User equilibrium</option>
-                  <option value="so">System optimum</option>
-                </select>
-                <Icon name="down" size={14} />
-              </div>
-            </div>
-            <div className="history-buttons">
-              <button
-                className="button quiet-button"
-                disabled={!experiment.canUndo}
-                type="button"
-                onClick={() => {
-                  experiment.undo()
-                  setMapView('experiment')
-                }}
-              >
-                <Icon name="undo" size={16} /> Undo
-              </button>
-              <button
-                className="button quiet-button"
-                disabled={!experiment.canRedo}
-                type="button"
-                onClick={() => {
-                  experiment.redo()
-                  setMapView('experiment')
-                }}
-              >
-                <Icon name="redo" size={16} /> Redo
-              </button>
-            </div>
-            <div className="scenario-run">
-              {running ? (
-                <button type="button" className="button primary-button" onClick={experiment.cancel}>
-                  <Icon name="stop" size={15} /> Cancel simulation
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="button primary-button"
-                  disabled={!bundle}
-                  onClick={runScenario}
-                >
-                  <Icon name="play" size={16} /> Run simulation
-                </button>
-              )}
-              <div className="run-state" role="status">
-                {running
-                  ? `Assigning traffic${experimentRun.iterations ? ` · iteration ${experimentRun.iterations}` : '…'}`
-                  : experiment.announcement}
-              </div>
-              {experimentRun.error && (
-                <p className="inline-error" role="alert">
-                  {experimentRun.error}
-                </p>
-              )}
-              {importError && (
-                <p className="inline-error" role="alert">
-                  {importError}
-                </p>
-              )}
-            </div>
-          </div>
-        </aside>
 
-        <section className="map-panel panel" aria-labelledby="network-title">
-          <div className="panel-heading map-header">
-            <h2 id="network-title">
-              <Icon name="map" size={17} /> Street network
-            </h2>
-            <div className="map-views" aria-label="Map result layer">
-              <button
-                type="button"
-                aria-pressed={mapView === 'baseline'}
-                onClick={() => setMapView('baseline')}
-              >
-                Baseline
-              </button>
-              <button
-                type="button"
-                aria-pressed={mapView === 'experiment'}
-                onClick={() => setMapView('experiment')}
-              >
-                Experiment
-              </button>
-              <button
-                type="button"
-                aria-pressed={mapView === 'change'}
-                disabled={!result || !baselineRun.result}
-                onClick={() => setMapView('change')}
-              >
-                Change
-              </button>
-            </div>
-          </div>
-          <div className="map-surface">
             {bundle && (
               <>
                 <RoadMap
@@ -432,43 +260,73 @@ export function Workspace({ mode }: { mode: 'explore' | 'playground' }) {
               </div>
             )}
           </div>
-          <div
-            className="map-legend"
-            aria-label={
-              mapView === 'change' ? 'Volume to capacity change legend' : 'Map traffic legend'
-            }
-          >
-            <span className="legend-heading">
-              {mapView === 'change' ? 'Volume / capacity change' : 'Modeled traffic'}
-            </span>
-            {mapView === 'change' ? (
-              <>
-                <span>
-                  <i className="legend-line free lower" /> Lower V/C
-                </span>
-                <span>
-                  <i className="legend-line heavy" /> Higher V/C
-                </span>
-              </>
-            ) : (
-              <>
-                <span>
-                  <i className="legend-line free" /> Free flow
-                </span>
-                <span>
-                  <i className="legend-line moderate" /> Moderate
-                </span>
-                <span>
-                  <i className="legend-line heavy" /> Heavy
-                </span>
-              </>
-            )}
-            <span>
-              <i className="legend-line blocked" /> Closed
-            </span>
+          <div className="map-header">
+            <h2 className="sr-only" id="network-title">
+              <Icon name="map" size={17} /> Street network
+            </h2>
+            <div className="map-views" aria-label="Map result layer">
+              <button
+                type="button"
+                aria-pressed={mapView === 'baseline'}
+                onClick={() => setMapView('baseline')}
+              >
+                Baseline
+              </button>
+              <button
+                type="button"
+                aria-pressed={mapView === 'experiment'}
+                onClick={() => setMapView('experiment')}
+              >
+                Experiment
+              </button>
+              <button
+                type="button"
+                aria-pressed={mapView === 'change'}
+                disabled={!result || !baselineRun.result}
+                onClick={() => setMapView('change')}
+              >
+                Change
+              </button>
+            </div>
+            <div
+              className="map-legend"
+              aria-label={
+                mapView === 'change' ? 'Volume to capacity change legend' : 'Map traffic legend'
+              }
+            >
+              <span className="legend-heading">
+                {mapView === 'change' ? 'Volume / capacity change' : 'Modeled traffic'}
+              </span>
+              {mapView === 'change' ? (
+                <>
+                  <span>
+                    <i className="legend-line free lower" /> Lower V/C
+                  </span>
+                  <span>
+                    <i className="legend-line heavy" /> Higher V/C
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span>
+                    <i className="legend-line free" /> Free flow
+                  </span>
+                  <span>
+                    <i className="legend-line moderate" /> Moderate
+                  </span>
+                  <span>
+                    <i className="legend-line heavy" /> Heavy
+                  </span>
+                </>
+              )}
+              <span>
+                <i className="legend-line blocked" /> Closed
+              </span>
+            </div>
           </div>
         </section>
-
+      </div>
+      <div className="edit-strip">
         <RoadInspector
           road={selectedRoad}
           closed={closed}
@@ -480,6 +338,143 @@ export function Workspace({ mode }: { mode: 'explore' | 'playground' }) {
           }}
           onClear={() => setSelectedId(null)}
         />
+        <aside className="scenario-panel panel" aria-labelledby="scenario-title">
+          <div className="panel-heading">
+            <h2 id="scenario-title" className="sr-only">
+              Scenario
+            </h2>
+            <details className="scenario-actions" ref={actionMenu}>
+              <summary className="icon-button" aria-label="Scenario actions">
+                <Icon name="menu" size={20} />
+              </summary>
+              <div className="actions-menu">
+                <strong>{settings.name}</strong>
+                <button
+                  type="button"
+                  disabled={!bundle}
+                  onClick={() => {
+                    experiment.downloadScenario()
+                    if (actionMenu.current) actionMenu.current.open = false
+                  }}
+                >
+                  <Icon name="download" size={16} /> Export scenario
+                </button>
+                <button
+                  type="button"
+                  disabled={!bundle}
+                  onClick={() => {
+                    filePicker.current?.click()
+                    if (actionMenu.current) actionMenu.current.open = false
+                  }}
+                >
+                  <Icon name="upload" size={16} /> Import scenario
+                </button>
+                <button
+                  type="button"
+                  disabled={!experiment.canUndo && !closedEdges.size && settings.mode === 'ue'}
+                  onClick={() => {
+                    experiment.reset()
+                    setTab('summary')
+                    setMapView('experiment')
+                    if (actionMenu.current) actionMenu.current.open = false
+                  }}
+                >
+                  <Icon name="reset" size={16} /> Reset scenario
+                </button>
+              </div>
+            </details>
+            <input
+              ref={filePicker}
+              className="sr-only"
+              type="file"
+              aria-label="Scenario file"
+              tabIndex={-1}
+              accept=".json,application/json"
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0]
+                if (file) void handleImport(file)
+                event.currentTarget.value = ''
+              }}
+            />
+          </div>
+          <div className="scenario-body">
+            <div className="scenario-method">
+              <label className="field-label" htmlFor="assignment-mode">
+                Assignment model
+              </label>
+              <div className="select-wrap">
+                <select
+                  id="assignment-mode"
+                  value={settings.mode}
+                  onChange={(event) => {
+                    experiment.setMode(event.currentTarget.value === 'so' ? 'so' : 'ue')
+                    setMapView('experiment')
+                  }}
+                >
+                  <option value="ue">User equilibrium</option>
+                  <option value="so">System optimum</option>
+                </select>
+                <Icon name="down" size={14} />
+              </div>
+            </div>
+            <div className="history-buttons">
+              <button
+                className="button quiet-button"
+                disabled={!experiment.canUndo}
+                type="button"
+                onClick={() => {
+                  experiment.undo()
+                  setTab('summary')
+                  setMapView('experiment')
+                }}
+              >
+                <Icon name="undo" size={16} /> Undo
+              </button>
+              <button
+                className="button quiet-button"
+                disabled={!experiment.canRedo}
+                type="button"
+                onClick={() => {
+                  experiment.redo()
+                  setMapView('experiment')
+                }}
+              >
+                <Icon name="redo" size={16} /> Redo
+              </button>
+            </div>
+            <div className="scenario-run">
+              {running ? (
+                <button type="button" className="button primary-button" onClick={experiment.cancel}>
+                  <Icon name="stop" size={15} /> Cancel simulation
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="button primary-button"
+                  disabled={!bundle}
+                  onClick={runScenario}
+                >
+                  <Icon name="play" size={16} /> Run simulation
+                </button>
+              )}
+              <div className="run-state" role="status">
+                {running
+                  ? `Assigning traffic${experimentRun.iterations ? ` · iteration ${experimentRun.iterations}` : '…'}`
+                  : experiment.announcement}
+              </div>
+              {experimentRun.error && (
+                <p className="inline-error" role="alert">
+                  {experimentRun.error}
+                </p>
+              )}
+              {importError && (
+                <p className="inline-error" role="alert">
+                  {importError}
+                </p>
+              )}
+            </div>
+          </div>
+        </aside>
       </div>
 
       {baselineRun.error && (

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Redesigned the map and road controls around the selected street. Added an original Kathmandu illustration, a map label for the selection and a single-action closure for any searchable road.
 - Added a one-click Kanti Path closure, automatic comparison, and a list of the largest modeled flow changes on named road segments.
 - Added a static traffic playground for selected Kathmandu Metropolitan City roads with versioned OpenStreetMap geometry and synthetic demand.
 - Added road inspection, reversible closures, local scenarios, JSON sharing and baseline comparison.

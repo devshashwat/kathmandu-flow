@@ -82,6 +82,7 @@ function statesEqual(previous: RoadState | undefined, next: RoadState) {
 
 export function RoadMap(props: RoadMapProps) {
   const host = useRef<HTMLDivElement>(null)
+  const caption = useRef<HTMLDivElement>(null)
   const instance = useRef<MapLibreMap | null>(null)
   const latest = useRef(props)
   const context = useRef<ContextData>(emptyContext)
@@ -249,6 +250,19 @@ export function RoadMap(props: RoadMapProps) {
     const road = roads.find((entry) => entry.id === selectedRoadId)
     if (!road?.coordinates.length) return
     const center = road.coordinates[Math.floor(road.coordinates.length / 2)]
+    const label = caption.current
+    function positionLabel() {
+      if (!label || !map || !container) return
+      const { x, y } = map.project(center)
+      label.hidden = x < 0 || y < 0 || x > container.clientWidth || y > container.clientHeight
+      if (label.hidden) return
+      const edge = label.offsetWidth / 2 + 5
+      label.style.left =
+        Math.round(Math.max(edge, Math.min(container.clientWidth - edge, x))) + 'px'
+      label.style.top = Math.round(y) + 'px'
+      label.style.setProperty('--pin-x', Math.round(x - parseFloat(label.style.left)) + 'px')
+      label.classList.toggle('below', y < 114)
+    }
     const point = map.project(center)
     if (
       point.x < 18 ||
@@ -258,7 +272,14 @@ export function RoadMap(props: RoadMapProps) {
     ) {
       map.jumpTo({ center })
     }
-  }, [roads, selectedRoadId, status])
+    positionLabel()
+    map.on('move', positionLabel)
+    map.on('resize', positionLabel)
+    return () => {
+      map.off('move', positionLabel)
+      map.off('resize', positionLabel)
+    }
+  }, [roads, selectedRoadId, status, showLabels])
 
   function zoom(delta: number) {
     const map = instance.current
@@ -289,6 +310,11 @@ export function RoadMap(props: RoadMapProps) {
       />
       {status !== 'ready' && (
         <MapOverview data={context} contextLoaded={contextLoaded} {...props} />
+      )}
+      {status === 'ready' && selectedRoadId && showLabels !== false && (
+        <div ref={caption} aria-hidden="true" className="kf-caption">
+          {roads.find((road) => road.id === selectedRoadId)?.name}
+        </div>
       )}
       {status === 'loading' && (
         <div className="kf-map-message" role="status">

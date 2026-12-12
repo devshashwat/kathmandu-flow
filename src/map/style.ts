@@ -83,7 +83,7 @@ export function mapStyle(
         type: 'fill',
         source: contextSource,
         filter: ['all', type('boundary'), geometry('Polygon')],
-        paint: { 'fill-color': '#f4ede1', 'fill-opacity': 0.43 },
+        paint: { 'fill-color': '#dce2e2', 'fill-opacity': 0.43 },
       },
       {
         id: 'open-space',
@@ -105,7 +105,7 @@ export function mapStyle(
         mapColors.water,
         ['interpolate', ['exponential', 1.3], ['zoom'], 10, 2.1, 12, 4.0, 15, 8.2],
       ),
-      contextLine('alley-lines', types('alley', 'path', 'minor-road'), '#f7f2e8', [
+      contextLine('alley-lines', types('alley', 'path', 'minor-road'), '#ffffff', [
         'interpolate',
         ['linear'],
         ['zoom'],
@@ -133,7 +133,7 @@ export function mapStyle(
         15,
         3.05,
       ]),
-      contextLine('major-context-casing', types('major-road', 'primary-road'), '#d2c2af', [
+      contextLine('major-context-casing', types('major-road', 'primary-road'), '#afbdc0', [
         'interpolate',
         ['linear'],
         ['zoom'],
@@ -144,7 +144,7 @@ export function mapStyle(
         15,
         5.15,
       ]),
-      contextLine('major-context-streets', types('major-road', 'primary-road'), '#f7ecda', [
+      contextLine('major-context-streets', types('major-road', 'primary-road'), '#ffffff', [
         'interpolate',
         ['linear'],
         ['zoom'],
@@ -270,7 +270,7 @@ export function mapStyle(
         source: roadSource,
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-color': '#fff9ed',
+          'line-color': '#ffffff',
           'line-width': 10,
           'line-opacity': ['case', selected, 0.94, 0],
         },
@@ -292,7 +292,7 @@ export function mapStyle(
         source: roadSource,
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-color': '#f6e8db',
+          'line-color': '#ffffff',
           'line-width': 5.7,
           'line-opacity': ['case', closed, 0.94, 0],
         },
@@ -322,7 +322,7 @@ export function mapStyle(
           ['all', types('neighborhood', 'place'), ['>', ['number', ['get', 'rank'], 1], 1]],
         ],
         'minor',
-        11.55,
+        13.8,
       ),
       textSprite('water-names', types('river-label', 'water-label'), 'water', 11.55),
     ],
@@ -342,7 +342,7 @@ export function drawLabel(key: string) {
   const pixelRatio = 2
   const font =
     kind === 'place'
-      ? '600 10px system-ui, sans-serif'
+      ? '650 11px system-ui, sans-serif'
       : kind === 'water'
         ? 'italic 11px Georgia, serif'
         : '500 10px system-ui, sans-serif'
@@ -355,8 +355,8 @@ export function drawLabel(key: string) {
   context.textBaseline = 'middle'
   context.lineWidth = 2.8
   context.lineJoin = 'round'
-  context.strokeStyle = '#f5f0e5'
-  context.fillStyle = kind === 'water' ? '#446a71' : kind === 'place' ? '#5d544b' : '#6c665b'
+  context.strokeStyle = '#ffffff'
+  context.fillStyle = kind === 'water' ? '#446a71' : kind === 'place' ? '#283237' : '#435056'
   context.strokeText(label, canvas.width / (2 * pixelRatio), 10)
   context.fillText(label, canvas.width / (2 * pixelRatio), 10)
   return { image: context.getImageData(0, 0, canvas.width, canvas.height), pixelRatio }

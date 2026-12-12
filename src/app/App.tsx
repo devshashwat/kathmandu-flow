@@ -1,17 +1,16 @@
 import { useEffect, useState } from 'react'
-import { Icon, type IconName } from '../components/Icon'
 import { Workspace } from '../features/playground/Workspace'
 import { BraessLesson } from '../features/learn/BraessLesson'
 import { OpenData } from '../features/open-data/OpenData'
 import { ModelLab } from '../features/model-lab/ModelLab'
 
 const sections = [
-  { route: 'explore', name: 'Explore', icon: 'compass' },
-  { route: 'playground', name: 'Playground', icon: 'flask' },
-  { route: 'model-lab', name: 'Model Lab', icon: 'grid' },
-  { route: 'learn', name: 'Learn', icon: 'book' },
-  { route: 'open-data', name: 'Open Data', icon: 'data' },
-] as const satisfies readonly { route: string; name: string; icon: IconName }[]
+  { route: 'explore', name: 'Explore' },
+  { route: 'playground', name: 'Playground' },
+  { route: 'model-lab', name: 'Model Lab' },
+  { route: 'learn', name: 'Learn' },
+  { route: 'open-data', name: 'Open Data' },
+] as const satisfies readonly { route: string; name: string }[]
 
 type Route = (typeof sections)[number]['route']
 
@@ -57,29 +56,31 @@ export function App() {
       <header className="masthead">
         <div className="masthead-inner">
           <a className="brand" href="#/explore" aria-label="Kathmandu Flow home">
-            <span className="brand-mark">
-              <Icon name="brand" size={22} />
-            </span>
-            <span>
-              Kathmandu <strong>Flow</strong>
-            </span>
+            <svg viewBox="0 0 44 36" width="42" height="35" fill="none" aria-hidden="true">
+              <path
+                d="M2 32h9c12 0 10-27 22-27h9M2 24h6c10 0 10-19 17-19M19 32c7 0 7-19 17-19h6"
+                stroke="#fa4021"
+                strokeWidth="4.5"
+              />
+            </svg>
+            Kathmandu Flow
           </a>
           <nav aria-label="Main navigation" className="top-nav">
-            {sections.map(({ route: section, name, icon }) => (
+            {sections.map(({ route: section, name }) => (
               <a
                 key={section}
                 href={`#/${section}`}
                 aria-current={route === section ? 'page' : undefined}
               >
-                <Icon name={icon} size={16} />
                 {name}
               </a>
             ))}
           </nav>
-          <div className="masthead-status">
-            <span className={online ? 'status-dot' : 'status-dot offline'} />
-            {online ? 'Local simulation' : 'Offline'}
-          </div>
+          {!online && (
+            <div className="masthead-status" role="status">
+              Offline
+            </div>
+          )}
         </div>
       </header>
       <main id="main-content" tabIndex={-1}>
@@ -91,9 +92,7 @@ export function App() {
         {route === 'open-data' && <OpenData />}
       </main>
       <footer className="app-footer">
-        <span>
-          Kathmandu Flow <span aria-hidden="true">·</span> A civic traffic playground
-        </span>
+        <span>Kathmandu Flow · Traffic estimates use synthetic trips.</span>
         <div>
           <a href="#/open-data">Data &amp; attribution</a>
           <a href="#/learn">How the model works</a>

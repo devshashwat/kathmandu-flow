@@ -34,6 +34,7 @@ export function RoadSearch({
   closedIds: ReadonlySet<string>
   onSelect: (id: string) => void
 }) {
+  const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const results = useMemo(() => {
     const text = query.trim().toLocaleLowerCase()
@@ -67,8 +68,19 @@ export function RoadSearch({
   }, [roads, query, selectedId])
 
   return (
-    <div className="road-search">
-      <label className="field-label" htmlFor="road-search">
+    <div
+      className="road-search"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false)
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          document.getElementById('road-search')?.focus()
+          setOpen(false)
+        }
+      }}
+    >
+      <label className="sr-only" htmlFor="road-search">
         Road search
       </label>
       <div className="search-control">
@@ -77,37 +89,51 @@ export function RoadSearch({
           id="road-search"
           type="search"
           value={query}
-          placeholder="Search road names"
+          placeholder="Search for a road"
+          onFocus={() => setOpen(true)}
+          onClick={() => setOpen(true)}
           autoComplete="off"
-          onChange={(event) => setQuery(event.currentTarget.value)}
+          onChange={(event) => {
+            setQuery(event.currentTarget.value)
+            setOpen(true)
+          }}
         />
       </div>
-      {results.length > 0 ? (
-        <ul
-          className="road-list"
-          aria-label={query ? 'Matching road segments' : 'Suggested road segments'}
-        >
-          {results.map((road) => (
-            <li key={road.id}>
-              <button
-                type="button"
-                aria-pressed={road.id === selectedId}
-                onClick={() => onSelect(road.id)}
-              >
-                <Icon name={closedIds.has(road.id) ? 'block' : 'road'} size={16} />
-                <span>{road.name}</span>
-                {query.trim() && <small>{distance(road.lengthMeters)}</small>}
-                <Icon name="chevron" size={14} />
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="quiet small">
-          {query
-            ? 'No matching roads. Try another name.'
-            : 'Road suggestions appear after the network loads.'}
-        </p>
+      {open && (
+        <div className="search-results">
+          {results.length > 0 ? (
+            <ul
+              className="road-list"
+              aria-label={query ? 'Matching road segments' : 'Suggested road segments'}
+            >
+              {results.map((road) => (
+                <li key={road.id}>
+                  <button
+                    type="button"
+                    aria-pressed={road.id === selectedId}
+                    onClick={() => {
+                      document.getElementById('road-search')?.focus({ preventScroll: true })
+                      onSelect(road.id)
+                      setQuery('')
+                      setOpen(false)
+                    }}
+                  >
+                    <Icon name={closedIds.has(road.id) ? 'block' : 'road'} size={16} />
+                    <span>{road.name}</span>
+                    {query.trim() && <small>{distance(road.lengthMeters)}</small>}
+                    <Icon name="chevron" size={14} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="quiet small">
+              {query
+                ? 'No matching roads. Try another name.'
+                : 'Road suggestions appear after the network loads.'}
+            </p>
+          )}
+        </div>
       )}
     </div>
   )

@@ -44,14 +44,14 @@ function drawContext(
   showBoundary: boolean,
 ) {
   const colors: Record<string, string> = {
-    alley: '#f7f2e8',
-    path: '#f7f2e8',
-    'minor-road': '#f7f2e8',
+    alley: '#ffffff',
+    path: '#ffffff',
+    'minor-road': '#ffffff',
     'local-road': mapColors.localRoad,
     street: mapColors.localRoad,
     road: mapColors.localRoad,
-    'major-road': '#f7ecda',
-    'primary-road': '#f7ecda',
+    'major-road': '#ffffff',
+    'primary-road': '#ffffff',
     river: mapColors.water,
     water: mapColors.water,
     park: mapColors.park,
@@ -96,8 +96,8 @@ function drawNames(context: CanvasRenderingContext2D, data: ContextData, project
   context.font = '600 9px system-ui, sans-serif'
   context.textAlign = 'center'
   context.textBaseline = 'middle'
-  context.strokeStyle = '#f5f0e5'
-  context.fillStyle = '#60554d'
+  context.strokeStyle = '#ffffff'
+  context.fillStyle = '#263239'
   context.lineWidth = 2.5
   context.setLineDash([])
 
@@ -168,7 +168,7 @@ export const MapOverview = memo(function MapOverview({ data, ...props }: Overvie
         trace(context, road.coordinates, project)
         if (state.selected) {
           context.setLineDash([])
-          context.strokeStyle = '#fff9ed'
+          context.strokeStyle = '#ffffff'
           context.lineWidth = 9
           context.stroke()
         }
