@@ -1,0 +1,33 @@
+# Data sources
+
+## Bundled snapshot
+
+| Asset                                      | Source and date                                                                                             | License and role                                                                                                     |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Directed arterial graph and street context | OpenStreetMap contributors via Geofabrik's Nepal PBF, replication sequence `4516` at `2026-12-07T21:21:35Z` | ODbL 1.0. Road geometry, topology, names and tags.                                                                   |
+| Municipal outline                          | OpenStreetMap administrative relation `12394677`, version `21`, retrieved `2026-12-08`                      | ODbL 1.0. Approximate Kathmandu Metropolitan City study outline.                                                     |
+| Synthetic OD                               | Kathmandu Flow's hand-authored experiment catalog, `kmc-synthetic-demand-v1`                                | Twelve illustrative PCU volumes are MIT project material. OSM-derived node IDs and snapped coordinates are ODbL 1.0. |
+| Braess network                             | Kathmandu Flow's authored analytical fixture                                                                | MIT project material. A separate hypothetical model used in Learn.                                                   |
+
+The municipal outline is from the current OSM relation with `admin_level=7` and the English and Nepali names for Kathmandu Metropolitan City. Its full relation response has ward relations numbered 1 through 32. The official KMC [ward directory](https://kathmandu.gov.np/np/wards) independently lists wards 1 through 32. The official [municipal introduction](https://kathmandu.gov.np/np/about-us) describes a city area of 50.67 km². The OSM polygon is valid, contains the official office location, and measures 49.55 km² in EPSG:32645. The different area values matter if comparing geometry or published statistics. Use the OSM outline for the model's local study extent and consult an authoritative survey for legal boundary interpretation. [OSM boundary relation](https://www.openstreetmap.org/relation/12394677)
+
+The bundled graph includes selected arterials, arterial links and named unclassified ways with motor access. Each segment retains its OSM way ID, direction, selected access and structure tags, geometry, length, confidence and assumptions. Shared OSM node IDs define graph intersections. The extractor preserves parallel directed edges and keeps a short source-node continuation where it crosses the municipal outline. Some local streets appear for geographic context and are outside the simulation graph. Explicit turn restrictions, conditional accesses and detailed signal phases require a later dataset iteration. [OSM copyright](https://www.openstreetmap.org/copyright)
+
+| Highway class | Default speed (km/h) | Default lanes, total | Modeled capacity per allocated lane (PCU/h) |
+| ------------- | -------------------: | -------------------: | ------------------------------------------: |
+| Motorway      |                   65 |                    2 |                                       1,500 |
+| Trunk         |                   50 |                    2 |                                       1,150 |
+| Primary       |                   42 |                    2 |                                         900 |
+| Secondary     |                   35 |                    2 |                                         750 |
+| Tertiary      |                   28 |                    2 |                                         620 |
+| Unclassified  |                   22 |                    2 |                                         425 |
+
+These are low-confidence engineering placeholders. Speeds result from a class hierarchy intended to represent different design speeds. Numeric OSM speed tags, where available, override the default as free-flow proxies. Link classes use one default lane and a speed capped at 28 km/h. Capacity varies by class as a proxy for interruptions and is always assigned, using all lanes for one-way segments and half the total rounded down with a minimum of one lane per modeled direction for two-way segments. For sensitivity studies, the first useful nominal ranges are 70–130% of speed, one lane above and below the allocation with a minimum of one, and 50–150% of capacity. OSM highway, lane and speed tags can be incomplete. No calibration to local measurements has been performed.
+
+The [manifest](../public/data/manifest.json) records versions, exact SHA-256 digests, output sizes, projections, boundary metadata and upstream input hashes. The extract workflow lives in [tools/data](../tools/data/README.md). Road geometry uses WGS 84 for display and UTM zone 45N for metric analysis.
+
+## Reference sources for future work
+
+JICA transport and traffic management studies provide historical and institutional context. They are literature references and their charts or tables are outside the distributed data. [2012 survey](https://openjicareport.jica.go.jp/737/737/737_116_12082459.html) · [2019 data collection](https://openjicareport.jica.go.jp/710/710/710_116_12345484.html) · [2025 project report](https://openjicareport.jica.go.jp/710/710/710_116_12391397.html)
+
+Traffic police notices and Department of Roads advisories may inform future observation imports. Confirm source terms, collection coverage and reuse permission for each adapter. [Nepal Traffic Police](https://traffic.nepalpolice.gov.np/notices/40/) · [Department of Roads](https://www.dor.gov.np/home/page/highway-traffic-updates)
