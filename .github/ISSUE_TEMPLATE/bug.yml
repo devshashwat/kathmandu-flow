@@ -1,0 +1,20 @@
+name: Report a bug
+description: Report a reproducible problem with the app or simulation.
+body:
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the mode, road, and scenario changes, or attach a JSON scenario with no personal information.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Actual and expected results
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Browser and operating system

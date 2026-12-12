@@ -1,0 +1,15 @@
+name: Report a data issue
+description: Flag a road, boundary, source, or attribution issue.
+body:
+  - type: textarea
+    id: issue
+    attributes:
+      label: Affected feature and issue
+      description: Include road or feature ID, displayed data version, approximate location, and what seems wrong.
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Public source or OSM feature URL
+      description: Use a source that can be shared publicly. Omit private GPS traces and other personal data.

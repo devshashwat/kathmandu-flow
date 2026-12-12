@@ -1,0 +1,155 @@
+.kf-road-map {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 16rem;
+  overflow: hidden;
+  background: #eeeae0;
+  color: #302720;
+}
+
+.kf-road-map-host,
+.kf-map-overview {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.kf-road-map-host[aria-hidden='true'] {
+  pointer-events: none;
+}
+
+.kf-map-overview {
+  cursor: pointer;
+}
+
+.kf-map-controls {
+  position: absolute;
+  z-index: 2;
+  bottom: 2.25rem;
+  left: 1rem;
+  display: grid;
+  border: 1px solid #c8bbaa;
+  border-radius: 0.25rem;
+  background: #fcf9f1;
+  box-shadow: 0 2px 6px #33261915;
+}
+
+.kf-map-controls button {
+  position: relative;
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: #382c22;
+  cursor: pointer;
+  font:
+    500 1.25rem/1 system-ui,
+    sans-serif;
+}
+
+.kf-map-controls button + button {
+  border-top: 1px solid #ded3c5;
+}
+
+.kf-map-controls button:hover {
+  background: #eae0d2;
+}
+
+.kf-map-controls button:focus-visible,
+.kf-road-map .maplibregl-canvas:focus-visible,
+.kf-map-credit a:focus-visible {
+  z-index: 2;
+  outline: 2px solid #23648b;
+  outline-offset: -2px;
+}
+
+.kf-map-target {
+  position: relative;
+  width: 0.9rem;
+  height: 0.9rem;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+
+.kf-map-target::after {
+  position: absolute;
+  inset: 0.225rem;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  content: '';
+}
+
+.kf-map-credit {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.45rem;
+  padding: 0.15rem 0.32rem;
+  border-radius: 2px;
+  background: #f9f5ebee;
+  color: #645b51;
+  font-size: 0.6875rem;
+  line-height: 1.35;
+}
+
+.kf-map-credit a {
+  color: inherit;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.13em;
+}
+
+.kf-road-map .maplibregl-ctrl-scale {
+  margin-left: 1rem;
+  margin-bottom: 0.57rem;
+  border-color: #5e5448;
+  background: #fbf6eccc;
+  color: #5e5448;
+  font:
+    500 0.625rem/1.15 system-ui,
+    sans-serif;
+}
+
+.kf-map-message,
+.kf-map-partial {
+  position: absolute;
+  z-index: 2;
+  top: 3.9rem;
+  left: 50%;
+  width: max-content;
+  max-width: calc(100% - 1.75rem);
+  transform: translateX(-50%);
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #c8bbaa;
+  border-radius: 0.25rem;
+  background: #fcf9f1;
+  color: #594b3d;
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
+.kf-map-partial {
+  top: auto;
+  bottom: 2.25rem;
+}
+
+@media (max-width: 48rem) {
+  .kf-map-controls {
+    bottom: 2rem;
+    left: 0.65rem;
+  }
+
+  .kf-map-controls button {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .kf-road-map .maplibregl-ctrl-scale {
+    margin-left: 0.65rem;
+  }
+}

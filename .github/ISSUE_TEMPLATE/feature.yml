@@ -1,0 +1,15 @@
+name: Propose an improvement
+description: Describe an experiment or workflow Kathmandu Flow could support.
+body:
+  - type: textarea
+    id: scenario
+    attributes:
+      label: What would you like to do?
+      description: Describe the traffic question or workflow and where you get stuck.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: How would you tell if this works?
+      description: Include any accessibility, data source, or modeling requirements.

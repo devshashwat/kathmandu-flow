@@ -1,0 +1,12 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+coverage/
+.vite/
+.DS_Store
+.env*
+__pycache__/
+.pytest_cache/
+.venv/
+*.pyc

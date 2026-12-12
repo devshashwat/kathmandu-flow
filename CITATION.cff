@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+message: 'If you use this software, please cite Kathmandu Flow and the network and demand versions used in your study.'
+title: 'Kathmandu Flow'
+type: software
+authors:
+  - name: 'Kathmandu Flow contributors'
+license: MIT
+keywords:
+  - Kathmandu
+  - traffic assignment
+  - user equilibrium
+  - system optimum
+  - Braess paradox
