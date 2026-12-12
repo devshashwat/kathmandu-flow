@@ -1,3 +1,4 @@
+import { citySource, cityGround, buildings } from './city'
 import type { ExpressionSpecification, LayerSpecification, StyleSpecification } from 'maplibre-gl'
 import type { FeatureCollection, LineString } from 'geojson'
 import type { ContextData } from './model'
@@ -72,25 +73,47 @@ export function mapStyle(
 ): StyleSpecification {
   return {
     version: 8,
+    light: { anchor: 'viewport', color: '#fff8ec', intensity: 0.46, position: [1.4, 210, 42] },
     sources: {
+      city: citySource(),
       [roadSource]: { type: 'geojson', data: roads, promoteId: 'id', maxzoom: 16, tolerance: 0.2 },
       [contextSource]: { type: 'geojson', data: context, maxzoom: 14, tolerance: 0.5 },
     },
     layers: [
-      { id: 'paper', type: 'background', paint: { 'background-color': mapColors.paper } },
+      {
+        id: 'paper',
+        type: 'background',
+        paint: {
+          'background-color': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            13,
+            mapColors.paper,
+            15,
+            '#eadbbf',
+          ],
+        },
+      },
       {
         id: 'district-fill',
         type: 'fill',
         source: contextSource,
         filter: ['all', type('boundary'), geometry('Polygon')],
-        paint: { 'fill-color': '#dce2e2', 'fill-opacity': 0.43 },
+        paint: {
+          'fill-color': '#dce2e2',
+          'fill-opacity': ['interpolate', ['linear'], ['zoom'], 13, 0.43, 15, 0],
+        },
       },
       {
         id: 'open-space',
         type: 'fill',
         source: contextSource,
         filter: ['all', types('park', 'green', 'forest', 'garden'), geometry('Polygon')],
-        paint: { 'fill-color': mapColors.park, 'fill-opacity': 0.87 },
+        paint: {
+          'fill-color': ['interpolate', ['linear'], ['zoom'], 13, mapColors.park, 15, '#b4c995'],
+          'fill-opacity': 0.87,
+        },
       },
       {
         id: 'water',
@@ -105,6 +128,7 @@ export function mapStyle(
         mapColors.water,
         ['interpolate', ['exponential', 1.3], ['zoom'], 10, 2.1, 12, 4.0, 15, 8.2],
       ),
+      ...cityGround,
       contextLine('alley-lines', types('alley', 'path', 'minor-road'), '#ffffff', [
         'interpolate',
         ['linear'],
@@ -184,6 +208,10 @@ export function mapStyle(
             ['case', primary, 3.2, 2.15],
             15,
             ['case', primary, 7.4, 4.6],
+            17,
+            20,
+            19,
+            62,
           ],
         },
       },
@@ -193,7 +221,15 @@ export function mapStyle(
         source: roadSource,
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-color': ['case', primary, mapColors.primaryRoad, mapColors.localRoad],
+          'line-color': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            14,
+            mapColors.primaryRoad,
+            16,
+            '#807c73',
+          ],
           'line-width': [
             'interpolate',
             ['linear'],
@@ -204,6 +240,10 @@ export function mapStyle(
             ['case', primary, 2.36, 1.55],
             15,
             ['case', primary, 5.9, 3.8],
+            17,
+            17,
+            19,
+            58,
           ],
         },
       },
@@ -222,7 +262,17 @@ export function mapStyle(
             0.85,
             mapColors.heavy,
           ],
-          'line-width': ['step', ratio, 2, 0.55, 3.2, 0.85, 4.15],
+          'line-width': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            14,
+            ['step', ratio, 2, 0.55, 3.2, 0.85, 4.15],
+            17,
+            ['step', ratio, 8, 0.55, 11, 0.85, 14],
+            19,
+            36,
+          ],
           'line-opacity': [
             'case',
             ['all', ['!', closed], ['!', changed], ['>=', ratio, 0]],
@@ -271,7 +321,7 @@ export function mapStyle(
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
           'line-color': '#ffffff',
-          'line-width': 10,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 14, 10, 17, 22, 19, 65],
           'line-opacity': ['case', selected, 0.94, 0],
         },
       },
@@ -282,7 +332,7 @@ export function mapStyle(
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
           'line-color': mapColors.selected,
-          'line-width': 4.4,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 14, 4.4, 17, 16, 19, 58],
           'line-opacity': ['case', ['all', selected, ['!', closed]], 1, 0],
         },
       },
@@ -293,7 +343,7 @@ export function mapStyle(
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
           'line-color': '#ffffff',
-          'line-width': 5.7,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 14, 5.7, 17, 18],
           'line-opacity': ['case', closed, 0.94, 0],
         },
       },
@@ -304,11 +354,12 @@ export function mapStyle(
         layout: { 'line-cap': 'butt', 'line-join': 'round' },
         paint: {
           'line-color': mapColors.closed,
-          'line-width': 3.85,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 14, 3.85, 17, 9],
           'line-opacity': ['case', closed, 1, 0],
           'line-dasharray': [2, 1.45],
         },
       },
+      ...buildings,
       textSprite(
         'place-names',
         ['all', types('neighborhood', 'place'), ['<=', ['number', ['get', 'rank'], 1], 1]],
@@ -318,7 +369,7 @@ export function mapStyle(
         'minor-place-names',
         [
           'any',
-          type('landmark'),
+          ['all', type('landmark'), ['==', ['get', 'rank'], 1]],
           ['all', types('neighborhood', 'place'), ['>', ['number', ['get', 'rank'], 1], 1]],
         ],
         'minor',

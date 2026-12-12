@@ -3,9 +3,12 @@ import type { GeoJSONSource, Map as MapLibreMap, MapMouseEvent } from 'maplibre-
 import mapWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import './road-map.css'
+import { roadCenter } from './city'
+import { Traffic } from './Traffic'
+import { Icon } from '../components/Icon'
 import { MapOverview } from './MapOverview'
 import { initialCenter, mapZoom, roadData, roadState, segmentDistance } from './model'
-import type { ContextData, RoadMapProps, RoadState, MapStatus } from './model'
+import type { CameraRequest, ContextData, RoadMapProps, RoadState, MapStatus } from './model'
 import {
   boundaryLayers,
   drawLabel,
@@ -18,7 +21,26 @@ import {
 const emptyContext: ContextData = { type: 'FeatureCollection', features: [] }
 
 function homeCamera(element: HTMLElement) {
-  return { center: initialCenter, zoom: mapZoom(element.clientWidth, element.clientHeight) }
+  return {
+    center: initialCenter,
+    zoom: mapZoom(element.clientWidth, element.clientHeight),
+    pitch: 0,
+    bearing: 0,
+  }
+}
+
+function cameraPosition(camera: CameraRequest, element: HTMLElement) {
+  if (!camera.street || !camera.target) return homeCamera(element)
+  return {
+    center: roadCenter(camera.target),
+    pitch: 51,
+    bearing: -31,
+    zoom: element.clientWidth < 550 ? 16.35 : 16.95,
+  }
+}
+
+function duration(ms: number) {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : ms
 }
 
 function distanceToRoad(map: MapLibreMap, event: MapMouseEvent, coordinates: number[][]) {
@@ -91,7 +113,11 @@ export function RoadMap(props: RoadMapProps) {
   const [status, setStatus] = useState<MapStatus>('loading')
   const [contextLoaded, setContextLoaded] = useState(false)
   const [contextUnavailable, setContextUnavailable] = useState(false)
-  const { contextUrl } = props
+  const { contextUrl, camera, onCameraChange, trafficEdges } = props
+  const [activeMap, setActiveMap] = useState<MapLibreMap>()
+  const [tilesFailed, setTilesFailed] = useState(false)
+  const [paused, setPaused] = useState(() => duration(1) === 0)
+  const applied = useRef<CameraRequest | undefined>(undefined)
 
   useEffect(() => {
     latest.current = props
@@ -132,19 +158,23 @@ export function RoadMap(props: RoadMapProps) {
         const activeMap = new Map({
           container: element,
           style: mapStyle(baseContext, roadData(roads)),
-          ...homeCamera(element),
+          ...cameraPosition(latest.current.camera, element),
           canvasContextAttributes: { failIfMajorPerformanceCaveat: false },
           attributionControl: false,
-          dragRotate: false,
-          pitchWithRotate: false,
-          maxZoom: 17,
+          dragRotate: true,
+          pitchWithRotate: true,
+          maxZoom: 19,
           minZoom: 9,
-          maxPitch: 0,
+          maxPitch: 62,
           fadeDuration: 0,
           trackResize: false,
           renderWorldCopies: false,
         })
-        loadingTimeout = setTimeout(() => setStatus('fallback'), 15_000)
+        applied.current = latest.current.camera
+        activeMap.on('error', (event) => {
+          if ('sourceId' in event && event.sourceId === 'city') setTilesFailed(true)
+        })
+        loadingTimeout = setTimeout(() => setStatus('fallback'), 45_000)
         map = activeMap
         instance.current = activeMap
         loadedRoads.current = roads
@@ -155,7 +185,7 @@ export function RoadMap(props: RoadMapProps) {
             'aria-label',
             'Kathmandu road map. Arrow keys pan the map. Use the road list to select roads with the keyboard.',
           )
-        activeMap.touchZoomRotate.disableRotation()
+
         activeMap.addControl(new ScaleControl({ maxWidth: 76, unit: 'metric' }), 'bottom-left')
 
         activeMap.setMissingStyleImageResolver((id) => {
@@ -179,6 +209,7 @@ export function RoadMap(props: RoadMapProps) {
         })
         activeMap.once('load', () => {
           clearTimeout(loadingTimeout)
+          setActiveMap(activeMap)
           setStatus('ready')
         })
 
@@ -249,7 +280,7 @@ export function RoadMap(props: RoadMapProps) {
     if (status !== 'ready' || !map || !container || !selectedRoadId) return
     const road = roads.find((entry) => entry.id === selectedRoadId)
     if (!road?.coordinates.length) return
-    const center = road.coordinates[Math.floor(road.coordinates.length / 2)]
+    const center = roadCenter(road)
     const label = caption.current
     function positionLabel() {
       if (!label || !map || !container) return
@@ -270,7 +301,7 @@ export function RoadMap(props: RoadMapProps) {
       point.x > container.clientWidth - 18 ||
       point.y > container.clientHeight - 18
     ) {
-      map.jumpTo({ center })
+      if (applied.current === latest.current.camera) map.jumpTo({ center })
     }
     positionLabel()
     map.on('move', positionLabel)
@@ -281,6 +312,28 @@ export function RoadMap(props: RoadMapProps) {
     }
   }, [roads, selectedRoadId, status, showLabels])
 
+  useEffect(() => {
+    if (!activeMap || status !== 'ready') return
+    if (camera.street) activeMap.setMaxZoom(19)
+    activeMap.setMinZoom(camera.street ? 15 : 9)
+    if (!camera.street) activeMap.setMaxZoom(14.95)
+    activeMap.setMaxPitch(camera.street ? 62 : 0)
+    if (camera.street) {
+      activeMap.dragRotate.enable()
+      activeMap.touchZoomRotate.enableRotation()
+    } else {
+      activeMap.dragRotate.disable()
+      activeMap.touchZoomRotate.disableRotation()
+    }
+    if (camera !== applied.current) {
+      applied.current = camera
+      activeMap.easeTo({
+        ...cameraPosition(camera, activeMap.getContainer()),
+        duration: duration(650),
+      })
+    }
+  }, [activeMap, camera, status])
+
   function zoom(delta: number) {
     const map = instance.current
     if (map) map.zoomTo(map.getZoom() + delta, { duration: 0 })
@@ -288,7 +341,7 @@ export function RoadMap(props: RoadMapProps) {
 
   function resetView() {
     const map = instance.current
-    if (map && host.current) map.jumpTo(homeCamera(host.current))
+    if (map && host.current) onCameraChange(camera.street)
   }
 
   const openStreetMap =
@@ -299,6 +352,7 @@ export function RoadMap(props: RoadMapProps) {
     <section
       className={className}
       aria-label="Kathmandu map"
+      data-camera={camera.street ? 'street' : 'city'}
       data-map-status={status}
       data-map-ready={status === 'ready' ? 'true' : 'false'}
     >
@@ -311,6 +365,14 @@ export function RoadMap(props: RoadMapProps) {
       {status !== 'ready' && (
         <MapOverview data={context} contextLoaded={contextLoaded} {...props} />
       )}
+      {status === 'ready' &&
+        camera.street &&
+        activeMap &&
+        trafficEdges &&
+        props.showTraffic &&
+        props.view !== 'change' && (
+          <Traffic map={activeMap} edges={trafficEdges} roads={roads} paused={paused} />
+        )}
       {status === 'ready' && selectedRoadId && showLabels !== false && (
         <div ref={caption} aria-hidden="true" className="kf-caption">
           {roads.find((road) => road.id === selectedRoadId)?.name}
@@ -328,6 +390,30 @@ export function RoadMap(props: RoadMapProps) {
       )}
       {status === 'ready' && (
         <div className="kf-map-controls" role="group" aria-label="Map controls">
+          {camera.street && (
+            <>
+              <button
+                type="button"
+                aria-label="Rotate left"
+                title="Rotate left"
+                onClick={() =>
+                  activeMap?.rotateTo(activeMap.getBearing() - 45, { duration: duration(350) })
+                }
+              >
+                <Icon name="reset" size={19} />
+              </button>
+              <button
+                type="button"
+                aria-label="Rotate right"
+                title="Rotate right"
+                onClick={() =>
+                  activeMap?.rotateTo(activeMap.getBearing() + 45, { duration: duration(350) })
+                }
+              >
+                <Icon name="reset" size={19} />
+              </button>
+            </>
+          )}
           <button type="button" onClick={() => zoom(1)} aria-label="Zoom in" title="Zoom in">
             +
           </button>
@@ -342,6 +428,20 @@ export function RoadMap(props: RoadMapProps) {
           >
             <span className="kf-map-target" aria-hidden="true" />
           </button>
+        </div>
+      )}
+      {status === 'ready' && camera.street && (
+        <div className="street-caption">
+          {trafficEdges && props.showTraffic && props.view !== 'change' && (
+            <button
+              type="button"
+              onClick={() => setPaused(!paused)}
+              aria-label={paused ? 'Play traffic' : 'Pause traffic'}
+            >
+              <Icon name={paused ? 'play' : 'pause'} size={15} /> {paused ? 'Play' : 'Pause'}
+            </button>
+          )}
+          <span>{tilesFailed ? 'Some buildings unavailable' : 'Illustrative heights'}</span>
         </div>
       )}
       {contextUnavailable && status !== 'loading' && (

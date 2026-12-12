@@ -88,7 +88,15 @@ export function OpenData() {
                 </dd>
               </div>
             </dl>
+            <p>
+              3D streets use OpenStreetMap building outlines. Heights come from mapped heights,
+              floor counts or illustrative estimates. Moving vehicles show simulated traffic, with
+              no live tracking.
+            </p>
             <div className="dataset-links">
+              <a href={`${import.meta.env.BASE_URL}data/city/index.json`} download="city.json">
+                3D tile index <Icon name="download" size={15} />
+              </a>
               <a href={manifest.network.sourceUrl}>
                 Network source <Icon name="external" size={15} />
               </a>

@@ -197,3 +197,107 @@
 .kf-caption.below::after {
   top: -30px;
 }
+.traffic-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.street-caption,
+.camera-switch {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  z-index: 3;
+  gap: 3px;
+  padding: 4px;
+  background: #fff;
+  border-radius: 6px;
+  box-shadow: 0 1px 10px #36231425;
+}
+.camera-switch {
+  right: 130px;
+  top: 18px;
+}
+.street-caption {
+  bottom: 36px;
+  right: 16px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.street-caption > span {
+  padding: 0 8px;
+}
+.camera-switch button,
+.street-caption button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: center;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  padding: 8px 14px;
+  min-height: 36px;
+  font-size: 14px;
+  font-weight: 640;
+}
+.camera-switch button:hover,
+.street-caption button:hover {
+  background: var(--warm-wash);
+}
+.camera-switch button[aria-pressed='true'],
+.street-caption button {
+  background: var(--ink);
+  color: white;
+}
+.kf-road-map .kf-map-controls {
+  border-radius: 6px;
+  box-shadow: 0 1px 10px #36231425;
+}
+.kf-map-controls button {
+  font-size: 22px;
+}
+.kf-caption {
+  border-radius: 4px;
+}
+@media (max-width: 1050px) {
+  .camera-switch {
+    top: 74px;
+    right: 16px;
+  }
+  .map-layers[open] {
+    z-index: 7;
+  }
+}
+@media (max-width: 760px) {
+  .camera-switch {
+    right: 10px;
+    top: 64px;
+  }
+  .camera-switch button,
+  .street-caption button {
+    font-size: 13px;
+    min-height: 38px;
+    padding: 6px 10px;
+  }
+  .street-caption {
+    right: 10px;
+    bottom: 32px;
+    font-size: 11px;
+  }
+  .kf-map-controls button {
+    height: 39px;
+    width: 39px;
+  }
+  .kf-map-message {
+    top: 112px;
+  }
+}
+@media (max-width: 550px) {
+  .traffic-canvas {
+    inset: 40px 0 0;
+    height: calc(100% - 40px);
+  }
+}

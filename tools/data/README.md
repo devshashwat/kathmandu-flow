@@ -28,3 +28,20 @@ Verify the checked-in local files without a GIS installation.
 ```sh
 python -m unittest discover -s tools/data/tests
 ```
+
+## Build the street details
+
+Use the locked Python environment above plus GDAL 3.10.3 with the MVT driver and `ogr2ogr` on PATH. Prepare a fresh directory containing the corresponding manifest and context. The generator refuses to overwrite an existing city directory and requires the original regional extract checksum.
+
+```sh
+output=$(mktemp -d)
+mkdir -p "$output/network"
+cp public/data/manifest.json "$output/"
+cp public/data/network/kathmandu-context.geojson "$output/network/"
+tools/data/.venv/bin/python tools/data/scripts/prepare_city.py \
+  --extract /absolute/path/to/nepal.osm.pbf \
+  --generated-at 2026-12-12T16:10:33Z --data "$output"
+diff -qr public/data/city "$output/city"
+```
+
+Use the actual generation timestamp for a new snapshot. Publish the city index and its entire tile directory together. Check the bounds in `src/map/city.ts` against the new index. Tiles are uncompressed zoom-15 MVT files in XYZ order, with a single layer called `city`. The browser loads only visible tiles and reuses them at higher zooms. See [data sources](../../docs/DATA_SOURCES.md) for coverage and height assumptions.

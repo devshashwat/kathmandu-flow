@@ -176,3 +176,30 @@ test('the closure question and shortcut follow the road selected in search', asy
   })
   await expect(page.locator('.inspector-summary h3')).toHaveText(street)
 })
+
+test('opens a linked 3D street, controls traffic and returns to the city', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const tile = page.waitForResponse(
+    (response) => response.url().endsWith('.pbf') && response.ok(),
+    { timeout: 60000 },
+  )
+  await openWorkspace(page, 'playground?road=osm-4840388-31152736-1464034173')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('New Road')
+  await waitForMap(page)
+  await tile
+  await expect(page.locator('.traffic-canvas')).toBeVisible()
+  await page.getByRole('button', { name: 'Play traffic' }).click()
+  await page.getByRole('button', { name: 'Pause traffic' }).click()
+  await page.getByRole('button', { name: 'Rotate right' }).click()
+  await page.getByRole('button', { name: 'City map' }).click()
+  await expect(page.locator('.traffic-canvas')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Ratna Park', exact: true }).click()
+  await expect(page.getByRole('button', { name: '3D streets' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect(page.getByRole('button', { name: 'Ratna Park', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+})

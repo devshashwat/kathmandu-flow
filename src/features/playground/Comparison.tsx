@@ -15,14 +15,14 @@ function mostAffectedRoads(
       .filter((edge) => !edge.closed)
       .map((edge) => [edge.id, edge.flowPcuPerHour - (before.get(edge.id) ?? 0)]),
   )
-  const byName = new Map<string, { name: string; delta: number }>()
+  const byName = new Map<string, { road: Road; delta: number }>()
   for (const road of roads) {
     if (!road.osmTags?.name) continue
     const key = road.name.trim().toLowerCase()
     for (const id of road.flowEdgeIds) {
       const change = changes.get(id) ?? 0
       if (Math.abs(change) > Math.abs(byName.get(key)?.delta ?? 1)) {
-        byName.set(key, { name: road.name, delta: change })
+        byName.set(key, { road, delta: change })
       }
     }
   }
@@ -58,6 +58,7 @@ function assignmentPairChanges(baseline: AssignmentResult, experiment: Assignmen
 export function Comparison({
   tab,
   onTab,
+  onVisit,
   baseline,
   experiment,
   roads,
@@ -66,6 +67,7 @@ export function Comparison({
   baselineRunning,
 }: {
   tab: 'summary' | 'compare'
+  onVisit: (road: Road) => void
   onTab: (tab: 'summary' | 'compare') => void
   baseline?: AssignmentResult
   experiment?: AssignmentResult
@@ -189,12 +191,18 @@ export function Comparison({
                   <h3>Where traffic shifted</h3>
                   <p>
                     Each figure shows the largest change on an open segment of a named road, in one
-                    direction.
+                    direction. Select a road to see that segment on the map.
                   </p>
                   <ul>
-                    {changes.map(({ name, delta }) => (
-                      <li key={name}>
-                        <span>{name}</span>
+                    {changes.map(({ road, delta }) => (
+                      <li key={road.id}>
+                        <button
+                          className="visit-change"
+                          type="button"
+                          onClick={() => onVisit(road)}
+                        >
+                          {road.name}
+                        </button>
                         <strong>{signed(delta)} PCU/h</strong>
                       </li>
                     ))}

@@ -1,17 +1,93 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../components/Icon'
 import { CityStreet } from './CityStreet'
 import { distance, integer } from '../../components/Labels'
 import { mapContextUrl } from '../../data'
+import type { CameraRequest, MapStatus } from '../../map/model'
+import type { Road } from '../../data'
 import { RoadMap } from '../../map/RoadMap'
 import { defaultRoad, RoadSearch } from '../explore/RoadSearch'
 import { RoadInspector, roadAssignments } from '../explore/RoadInspector'
 import { Comparison } from './Comparison'
 import { useExperiment } from './useExperiment'
 
+const stops = [
+  ['Kanti Path', 'osm-224839048-9684915039-313286659'],
+  ['New Road', 'osm-4840388-31152736-1464034173'],
+  ['Ratna Park', 'osm-171603746-943246313-268301932'],
+  ['Swayambhu', 'osm-233087384-1805146156-5066917669'],
+] as const
+
 type MapView = 'baseline' | 'experiment' | 'change'
 
-export function Workspace({ mode }: { mode: 'explore' | 'playground' }) {
+function StreetLink({ road }: { road: Road }) {
+  const [copied, setCopied] = useState(false)
+  const [manual, setManual] = useState(false)
+  const url = new URL(window.location.href)
+  url.hash = '/playground?road=' + encodeURIComponent(road.id)
+  useEffect(() => {
+    if (!copied) return
+    const timer = window.setTimeout(() => setCopied(false), 2500)
+    return () => clearTimeout(timer)
+  }, [copied])
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url.href)
+      setCopied(true)
+    } catch {
+      setManual(true)
+    }
+  }
+  return manual ? (
+    <input
+      className="street-url"
+      aria-label="Street link"
+      readOnly
+      value={url.href}
+      onFocus={(e) => e.target.select()}
+    />
+  ) : (
+    <button type="button" className="street-link" onClick={copy} aria-live="polite">
+      <Icon name="link" size={16} />
+      {copied ? 'Link copied' : 'Copy street link'}
+    </button>
+  )
+}
+
+function ExpandMap() {
+  const [expanded, setExpanded] = useState(false)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    const update = () => setExpanded(Boolean(document.fullscreenElement))
+    document.addEventListener('fullscreenchange', update)
+    return () => document.removeEventListener('fullscreenchange', update)
+  }, [])
+  if (!document.fullscreenEnabled || failed) return null
+  const label = expanded ? 'Exit full screen' : 'Full screen map'
+  return (
+    <button
+      type="button"
+      className="expand-map"
+      title={label}
+      aria-label={label}
+      onClick={(event) => {
+        const surface = event.currentTarget.closest('.map-surface')
+        if (document.fullscreenElement) void document.exitFullscreen()
+        else void surface?.requestFullscreen().catch(() => setFailed(true))
+      }}
+    >
+      <Icon name={expanded ? 'shrink' : 'expand'} size={17} />
+    </button>
+  )
+}
+
+export function Workspace({
+  mode,
+  roadId,
+}: {
+  mode: 'explore' | 'playground'
+  roadId: string | null
+}) {
   const experiment = useExperiment()
   const {
     bundle,
@@ -31,13 +107,49 @@ export function Workspace({ mode }: { mode: 'explore' | 'playground' }) {
   const [tab, setTab] = useState<'summary' | 'compare'>('summary')
   const [importError, setImportError] = useState('')
   const filePicker = useRef<HTMLInputElement>(null)
+  const [frame, setFrame] = useState<CameraRequest>()
+  const [mapStatus, setMapStatus] = useState<MapStatus>('loading')
+  const [lastMode, setLastMode] = useState(mode)
+  const mapSection = useRef<HTMLElement>(null)
   const actionMenu = useRef<HTMLDetailsElement>(null)
   const resultsPanel = useRef<HTMLDivElement>(null)
   const isPlaying = mode === 'playground'
   const roads = useMemo(() => bundle?.roads ?? [], [bundle])
-  const initial = useMemo(() => defaultRoad(roads), [roads])
+  const [lastLink, setLastLink] = useState(roadId)
+  const initial = useMemo(
+    () => roads.find((road) => road.id === roadId) ?? defaultRoad(roads),
+    [roads, roadId],
+  )
   const selectedRoad =
     selectedId === undefined ? initial : roads.find((road) => road.id === selectedId)
+  if (lastLink !== roadId) {
+    setLastLink(roadId)
+    if (roadId) {
+      setSelectedId(undefined)
+      setFrame(undefined)
+    } else if (selectedId === undefined && lastLink && roads.some((r) => r.id === lastLink))
+      setSelectedId(lastLink)
+  }
+  if (lastMode !== mode) {
+    setLastMode(mode)
+    setFrame({ street: isPlaying, target: roadId ? initial : (selectedRoad ?? initial) })
+  }
+  const camera = useMemo(
+    () => frame ?? { street: isPlaying, target: initial },
+    [frame, isPlaying, initial],
+  )
+  function visit(road: Road) {
+    setSelectedId(road.id)
+    setFrame({ street: true, target: road })
+  }
+  function showRoad(id: string) {
+    const road = roads.find((road) => road.id === id)
+    if (road) visit(road)
+  }
+  function cameraChange(street: boolean) {
+    setFrame({ street, target: selectedRoad ?? initial })
+  }
+
   const closedRoadIds = useMemo(() => new Set(closedRoads.map((road) => road.id)), [closedRoads])
   const closed = selectedRoad ? closedRoadIds.has(selectedRoad.id) : false
   const baselineReadings = useMemo(
@@ -49,6 +161,10 @@ export function Workspace({ mode }: { mode: 'explore' | 'playground' }) {
       roadAssignments(roads, result ?? (closedEdges.size === 0 ? baselineRun.result : undefined)),
     [roads, result, closedEdges.size, baselineRun.result],
   )
+  const traffic =
+    mapView === 'baseline'
+      ? baselineRun.result
+      : (result ?? (closedEdges.size === 0 ? baselineRun.result : undefined))
   const running = experimentRun.status === 'running'
   const loading = !bundle && !loadError
 
@@ -58,6 +174,7 @@ export function Workspace({ mode }: { mode: 'explore' | 'playground' }) {
       if (finished) {
         setTab('compare')
         setMapView('change')
+        cameraChange(false)
       }
     })
   }
@@ -68,6 +185,7 @@ export function Workspace({ mode }: { mode: 'explore' | 'playground' }) {
     setTab('compare')
     if (await experiment.runExample(selectedRoad)) {
       setMapView('change')
+      cameraChange(false)
     }
   }
 
@@ -85,6 +203,13 @@ export function Workspace({ mode }: { mode: 'explore' | 'playground' }) {
     setTab(next)
     if (next === 'compare' && result) setMapView('change')
     if (next === 'summary' && mapView === 'change') setMapView('experiment')
+  }
+
+  function undo() {
+    experiment.undo()
+    cameraChange(isPlaying)
+    setTab('summary')
+    setMapView('experiment')
   }
 
   function showComparison() {
@@ -160,34 +285,58 @@ export function Workspace({ mode }: { mode: 'explore' | 'playground' }) {
                   See what changed
                 </button>
               )}
-              <button
-                className="choose-road"
-                type="button"
-                onClick={() => document.getElementById('road-search')?.focus()}
-              >
-                {selectedRoad ? 'Pick another road' : 'Find a road'}
-              </button>
+              {result && experiment.canUndo ? (
+                <button className="choose-road" type="button" onClick={undo}>
+                  Undo last edit
+                </button>
+              ) : (
+                <button
+                  className="choose-road"
+                  type="button"
+                  onClick={() => document.getElementById('road-search')?.focus()}
+                >
+                  {selectedRoad ? 'Pick another road' : 'Find a road'}
+                </button>
+              )}
             </div>
           </div>
           <CityStreet />
+          <div className="stops">
+            <header>
+              <h2>Jump to a street</h2>
+              {selectedRoad && <StreetLink key={selectedRoad.id} road={selectedRoad} />}
+            </header>
+            <div>
+              {stops.map(([label, id]) => (
+                <button
+                  key={id}
+                  disabled={!bundle}
+                  type="button"
+                  aria-pressed={selectedRoad?.id === id}
+                  onClick={() => showRoad(id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
         </section>
-        <section className="map-panel panel" aria-labelledby="network-title">
+        <section ref={mapSection} className="map-panel panel" aria-labelledby="network-title">
           <div className="map-surface">
             <RoadSearch
               roads={roads}
               selectedId={selectedRoad?.id ?? null}
               closedIds={closedRoadIds}
-              onSelect={(id) => {
-                setSelectedId(id)
-                if (window.matchMedia('(max-width: 760px)').matches) {
-                  document.getElementById('road-inspector-title')?.focus()
-                }
-              }}
+              onSelect={showRoad}
             />
 
             {bundle && (
               <>
                 <RoadMap
+                  camera={camera}
+                  onCameraChange={cameraChange}
+                  trafficEdges={traffic?.edges}
+                  onStatusChange={setMapStatus}
                   roads={roads}
                   contextUrl={mapContextUrl}
                   selectedRoadId={selectedRoad?.id ?? null}
@@ -211,6 +360,25 @@ export function Workspace({ mode }: { mode: 'explore' | 'playground' }) {
                           : 'Run to model traffic'}
                     </span>
                   )}
+                {mapStatus !== 'fallback' && (
+                  <div className="camera-switch" role="group" aria-label="Map perspective">
+                    <button
+                      type="button"
+                      aria-pressed={!camera.street}
+                      onClick={() => cameraChange(false)}
+                    >
+                      City map
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={camera.street}
+                      onClick={() => cameraChange(true)}
+                    >
+                      3D streets
+                    </button>
+                    <ExpandMap />
+                  </div>
+                )}
                 <details className="map-layers">
                   <summary>
                     <Icon name="layers" size={17} /> Layers
@@ -422,11 +590,7 @@ export function Workspace({ mode }: { mode: 'explore' | 'playground' }) {
                 className="button quiet-button"
                 disabled={!experiment.canUndo}
                 type="button"
-                onClick={() => {
-                  experiment.undo()
-                  setTab('summary')
-                  setMapView('experiment')
-                }}
+                onClick={undo}
               >
                 <Icon name="undo" size={16} /> Undo
               </button>
@@ -486,6 +650,14 @@ export function Workspace({ mode }: { mode: 'explore' | 'playground' }) {
         <Comparison
           tab={tab}
           onTab={changeTab}
+          onVisit={(road) => {
+            visit(road)
+            setMapView('change')
+            mapSection.current?.scrollIntoView({ block: 'center' })
+            mapSection.current
+              ?.querySelector<HTMLButtonElement>('.camera-switch button:nth-child(2)')
+              ?.focus({ preventScroll: true })
+          }}
           baseline={baselineRun.result}
           experiment={result}
           roads={roads}

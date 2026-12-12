@@ -5,7 +5,16 @@ export type MapView = 'baseline' | 'experiment' | 'change'
 export type MapStatus = 'loading' | 'ready' | 'fallback'
 export type MapEdgeResults = Readonly<Record<string, { volumeCapacityRatio: number }>>
 
+export interface CameraRequest {
+  street: boolean
+  target: Road | undefined
+}
+
 export interface RoadMapProps {
+  camera: CameraRequest
+  onCameraChange: (street: boolean) => void
+  trafficEdges?: readonly import('../core/types').EdgeAssignment[]
+
   roads: readonly Road[]
   contextUrl?: string
   selectedRoadId: string | null

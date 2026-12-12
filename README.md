@@ -8,10 +8,16 @@ Kathmandu Flow is a browser-first traffic playground for Kathmandu Metropolitan 
 
 [![Open the Kathmandu Flow traffic playground](docs/screenshots/explore.png)](https://devshashwat.github.io/kathmandu-flow/#/playground)
 
+## Explore the streets
+
+Start at Kanti Path or jump to New Road, Ratna Park or Swayambhu. Drag the map to move, use the curved arrows to rotate and press **Pause** to freeze the traffic. **City map** shows the whole network. **3D streets** returns to your selection. Search works in English and Nepali. Choose **Copy street link** to share the selected segment. The link leaves your saved edits private. Use the expand icon for a full-screen map in supported browsers.
+
+The buildings use OpenStreetMap footprints with illustrative colors and estimated heights where needed. The cars illustrate the model's flow and travel times. Street details load on demand. You can still search and simulate on devices without WebGL.
+
 ## Try a closure
 
 1. Open the playground and select **Simulate closure**. The first experiment closes a stretch of Kanti Path and runs the model. Pick another road on the map or search by its English or Nepali name to try the same experiment there.
-2. Choose **See what changed**. The comparison lists the largest increases and decreases on named streets. Each number describes one direction on a segment. The map shows where traffic moved.
+2. Choose **See what changed**. The comparison lists the largest increases and decreases on named streets. Each number describes one direction on a segment. Select a street under **Where traffic shifted** to visit it in 3D.
 3. Select **Undo** to restore the previous scenario. To try another street, use **Road search**, choose a segment, select **Close road**, then **Run simulation** and **See what changed**.
 
 If you return to a saved closure, choose **Run simulation** to recalculate it. To start fresh, open **Scenario actions** and choose **Reset scenario**. Export the scenario first if you want to keep it.

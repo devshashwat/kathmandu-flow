@@ -64,6 +64,10 @@ const glyphs = {
     </>
   ),
   layers: <path d="m9 3 6.5 3.6L9 10.2 2.5 6.6 9 3Zm-6.5 6.5L9 13.1l6.5-3.6m-13 3L9 16l6.5-3.5" />,
+  expand: <path d="M2 7V2h5m4 0h5v5m0 4v5h-5m-4 0H2v-5" />,
+  shrink: <path d="M2 6h4V2m6 0v4h4m0 6h-4v4m-6 0v-4H2" />,
+  link: <path d="M6.5 6.5l2-2a4 4 0 116 5.3l-2 2M11.5 11.5l-2 2a4 4 0 11-6-5.3l2-2M6.5 11.5l5-5" />,
+  pause: <path d="M6 4v10m6-10v10" strokeWidth="3" />,
   play: <path d="m6 3.7 8 5.3-8 5.3V3.7Z" fill="currentColor" strokeWidth="1" />,
   stop: <rect x="4.3" y="4.3" width="9.4" height="9.4" rx="1" fill="currentColor" />,
   undo: <path d="M3 8h7.5a4 4 0 0 1 0 8M3 8l3.5-3.5M3 8l3.5 3.5" />,

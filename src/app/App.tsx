@@ -14,13 +14,17 @@ const sections = [
 
 type Route = (typeof sections)[number]['route']
 
-function currentRoute(): Route {
-  const matchingSection = sections.find(({ route }) => window.location.hash === `#/${route}`)
-  return matchingSection?.route ?? 'explore'
+function currentRoute(): { route: Route; roadId: string | null } {
+  const [path, query] = window.location.hash.split('?')
+  const matchingSection = sections.find(({ route }) => path === `#/${route}`)
+  return {
+    route: matchingSection?.route ?? 'explore',
+    roadId: matchingSection?.route === 'playground' ? new URLSearchParams(query).get('road') : null,
+  }
 }
 
 export function App() {
-  const [route, setRoute] = useState(currentRoute)
+  const [{ route, roadId }, setRoute] = useState(currentRoute)
   const [online, setOnline] = useState(() => navigator.onLine)
   const isWorkspace = route === 'explore' || route === 'playground'
 
@@ -85,7 +89,7 @@ export function App() {
       </header>
       <main id="main-content" tabIndex={-1}>
         <div hidden={!isWorkspace}>
-          <Workspace mode={route === 'playground' ? 'playground' : 'explore'} />
+          <Workspace roadId={roadId} mode={route === 'playground' ? 'playground' : 'explore'} />
         </div>
         {route === 'model-lab' && <ModelLab />}
         {route === 'learn' && <BraessLesson />}

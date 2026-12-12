@@ -34,6 +34,21 @@ class SnapshotTests(unittest.TestCase):
             self.assertEqual(len(payload), record['bytes'])
             self.assertEqual(sha256(payload).hexdigest(), record['sha256'])
 
+    def test_city_context_tiles(self):
+        city = read('city/index.json')
+        network = self.manifest['network']
+        extract = next(x for x in network['inputs'] if x['type'] == 'regional-extract')
+        self.assertEqual(city['sourceSha256'], extract['sha256'])
+        self.assertEqual(city['networkVersion'], network['version'])
+        self.assertEqual(city['sourceSnapshot'], network['sourceSnapshot'])
+        self.assertEqual(city['license'], network['license'])
+        self.assertGreater(city['features']['building'], 0)
+        root = DATA / 'city'
+        self.assertEqual(set(city['sha256']), {p.relative_to(root).as_posix() for p in root.rglob('*.pbf')})
+        self.assertTrue(city['sha256'])
+        for path, checksum in city['sha256'].items():
+            self.assertEqual(sha256((root / path).read_bytes()).hexdigest(), checksum, path)
+
     def test_topology_and_road_mapping(self):
         graph = self.road_bundle['network']
         roads = self.road_bundle['roads']

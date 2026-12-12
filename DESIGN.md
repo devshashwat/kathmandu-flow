@@ -34,3 +34,7 @@ Use native buttons and inputs, meaningful names, visible focus, and live status 
 Show the reason and available action for loading, failed data, unavailable WebGL, missing selection, closed roads, unserved demand, solver failure and incomplete convergence. Make a changed scenario visibly different from posted results for the previous version. Explain asset availability and demand assumptions in Open Data.
 
 Review the real browser at 1440 × 900, 1280 × 800, 768 × 1024, and 390 × 844. Check the map's share of the available space, typography, overflow, contrast and control sizing. Complete a road edit and run with keyboard only, then repeat the comparison on mobile. Check reduced motion and the no-WebGL text path. Capture screenshots only after resolving visible regressions.
+
+## Street exploration
+
+Explore opens at city scale. Playground frames the selected street in 3D. Keep the city overview one action away. A completed closure zooms out for context and each named change links back to its own segment. Shared street links identify a segment and leave the recipient's local scenario intact. Keep the city colors quiet enough to distinguish the selected street and traffic colors. Stop animated vehicles for reduced motion, while moving the map and when the tab is hidden. The change overlay uses lines only.
