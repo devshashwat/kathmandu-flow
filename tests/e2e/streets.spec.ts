@@ -19,6 +19,13 @@ test('visitors can close a road, compare a diversion and reopen it with one hand
     timeout: 60000,
   })
   await expect(button('Close road')).toBeInViewport({ ratio: 1 })
+  await button('Walk').tap()
+  const stick = page.getByRole('button', { name: /Move with joystick/ })
+  await expect(stick).toBeInViewport({ ratio: 1 })
+  await stick.tap({ position: { x: 54, y: 16 } })
+  await expect(stick).not.toHaveAttribute('style', /--dy/)
+  await button('Map').tap()
+  await expect(button('Reset view')).toBeVisible()
   await button('Play traffic').tap()
   await button('Pause traffic').tap()
   await button('Close road').tap()

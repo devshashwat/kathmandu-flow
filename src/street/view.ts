@@ -8,6 +8,7 @@ import {
   Mesh,
   MeshLambertMaterial,
   OrthographicCamera,
+  PerspectiveCamera,
   PCFShadowMap,
   PlaneGeometry,
   Scene,
@@ -44,7 +45,18 @@ export function createView(
   renderer.autoClear = false
   const city = new Scene(),
     moving = new Scene()
-  const camera = new OrthographicCamera(-100, 100, 100, -100, 1, 1200)
+  const atlas = new OrthographicCamera(-100, 100, 100, -100, 1, 1200)
+  const eye = new PerspectiveCamera(70, 1, 0.12, 700)
+  let camera: OrthographicCamera | PerspectiveCamera = atlas
+  let x = 0,
+    z = 0,
+    walking = false,
+    side = 0,
+    forward = 0,
+    look = 0
+  let origin: Point = [0, 0],
+    anchor: Point = [0, 0],
+    loading = false
   const sky = new HemisphereLight('#e5f0ff', '#e0d6ce', 1.46)
   const sun = new DirectionalLight('#fff2dd', 2.38)
   sun.position.set(115, 190, 125)
@@ -103,11 +115,38 @@ export function createView(
   let width = 0,
     height = 0
   function reset() {
+    x = anchor[0]
+    z = anchor[1]
+    look = 0
+    side = forward = 0
     zoom = 1
     pitch = focused?.name === 'Durbar Marg' ? 0.765 : 1.04
     const a =
       paths.find((p) => p.road.id === focused?.id)?.at((focused?.lengthMeters ?? 0) / 2).angle ?? 0
     yaw = focused?.name === 'Durbar Marg' ? -0.765 : Math.PI / 2 - a - 0.34
+    if (walking) yaw = -Math.PI / 2 - a
+    dirty = true
+    wake()
+  }
+  function walk(enabled: boolean) {
+    walking = enabled
+    camera = walking ? eye : atlas
+    city.background = new Color(walking ? '#c6dcf0' : '#f6eada')
+    city.fog = moving.fog = new Fog(
+      walking ? '#c6dcf0' : '#e9e2d6',
+      walking ? 48 : 525,
+      walking ? 220 : 820,
+    )
+    reset()
+  }
+  function drive(horizontal: number, vertical: number) {
+    side = horizontal
+    forward = vertical
+    wake()
+  }
+  function translate(right: number, back: number) {
+    x += right * Math.cos(yaw) + back * Math.sin(yaw)
+    z += back * Math.cos(yaw) - right * Math.sin(yaw)
     dirty = true
     wake()
   }
@@ -132,28 +171,47 @@ export function createView(
       return
     }
     if (!state.paused && previous) elapsed += Math.min(0.15, (now - previous) / 1000)
+    if (walking && (side || forward)) {
+      const step = Math.min(0.15, (now - previous) / 1000) * 5
+      translate(side * step, forward * step)
+    }
     previous = now
     if (dirty) {
       const scale = Math.min(372 / width, 219 / height) / zoom
       const offset = Math.min(73, height * 0.09) * scale
-      Object.assign(camera, {
-        left: (-width * scale) / 2,
-        right: (width * scale) / 2,
-        top: (height * scale) / 2 - offset,
-        bottom: (-height * scale) / 2 - offset,
-      })
-      const radius = 500 * Math.cos(pitch)
-      camera.position.set(radius * Math.sin(yaw), 500 * Math.sin(pitch), radius * Math.cos(yaw))
-      camera.lookAt(0, 0, 0)
+      if (!loading && focused && Math.hypot(x, z) > 135) {
+        const center: Point = [origin[0] + x / 98625, origin[1] - z / 110810]
+        if (center[0] > 85.277 && center[0] < 85.374 && center[1] > 27.667 && center[1] < 27.751)
+          void focus(focused, center)
+      }
+      if (camera === eye) {
+        eye.aspect = width / height
+        eye.position.set(x, 1.95, z)
+        eye.lookAt(x - Math.sin(yaw), 1.95 + look, z - Math.cos(yaw))
+      } else {
+        Object.assign(camera, {
+          left: (-width * scale) / 2,
+          right: (width * scale) / 2,
+          top: (height * scale) / 2 - offset,
+          bottom: (-height * scale) / 2 - offset,
+        })
+        const radius = 500 * Math.cos(pitch)
+        camera.position.set(
+          x + radius * Math.sin(yaw),
+          500 * Math.sin(pitch),
+          z + radius * Math.cos(yaw),
+        )
+        camera.lookAt(x, 0, z)
+      }
       camera.updateProjectionMatrix()
       renderer.setRenderTarget(target)
       renderer.clear()
       renderer.render(city, camera)
       renderer.setRenderTarget(null)
-      const pos = new Vector3(0, 0, 0).project(camera)
+      const pos = new Vector3(anchor[0], 0, anchor[1]).project(camera)
       pin.style.left = (1 + pos.x) * 50 + '%'
       pin.style.top = (1 - pos.y) * 50 + '%'
-      pin.hidden = Math.abs(pos.x) > 0.9 || Math.abs(pos.y) > 0.85
+      pin.hidden = walking || Math.abs(pos.x) > 0.9 || Math.abs(pos.y) > 0.85
       dirty = false
     }
     animation?.update(elapsed)
@@ -191,11 +249,21 @@ export function createView(
     state = next
     wake()
   }
-  async function focus(road: Road) {
-    const token = ++serial,
-      origin = roadCenter(road)
-    const data = await district(origin)
+  async function focus(road: Road, center?: Point) {
+    const token = ++serial
+    loading = true
+    const next = center ?? roadCenter(road)
+    const data = await district(next)
+
     if (disposed || token !== serial) return
+    loading = false
+    const home = roadCenter(road)
+    if (center) {
+      x -= (next[0] - origin[0]) * 98625
+      z -= (origin[1] - next[1]) * 110810
+    }
+    origin = next
+    anchor = [(home[0] - origin[0]) * 98625, (origin[1] - home[1]) * 110810]
     if (terrain) {
       city.remove(terrain)
       terrain.geometry.dispose()
@@ -208,7 +276,7 @@ export function createView(
     city.add(terrain)
     sun.shadow.needsUpdate = true
     traffic(state, true)
-    reset()
+    if (!center) reset()
     resize()
     cancelAnimationFrame(request)
     render(performance.now())
@@ -233,6 +301,16 @@ export function createView(
   }
   const points = new Map<number, Point>()
   let moved = 0
+  let tap: ReturnType<typeof setTimeout> | undefined
+  let last: Point = [0, 0]
+  function angle() {
+    const [a, b] = [...points.values()]
+    return Math.atan2(b[1] - a[1], b[0] - a[0])
+  }
+  function pan(dx: number, dy: number) {
+    const scale = Math.min(372 / width, 219 / height) / zoom
+    translate(-dx * scale, (-dy * scale) / Math.sin(pitch))
+  }
   function span() {
     const [a, b] = [...points.values()]
     return Math.hypot(a[0] - b[0], a[1] - b[1])
@@ -251,20 +329,50 @@ export function createView(
   function move(e: PointerEvent) {
     const old = points.get(e.pointerId)
     if (!old) return
+    const twist = points.size === 2 ? angle() : 0
     const distance = points.size === 2 ? span() : 0
     const dx = e.clientX - old[0],
       dy = e.clientY - old[1]
     points.set(e.pointerId, [e.clientX, e.clientY])
     moved += Math.abs(dx) + Math.abs(dy)
-    if (distance > 0) adjust(span() / distance)
-    else if (points.size === 1) {
-      pitch = Math.max(0.53, Math.min(1.32, pitch + dy * 0.0045))
-      adjust(1, -dx * 0.006)
+    if (distance > 0 && !walking) {
+      pitch = Math.max(0.53, Math.min(1.32, pitch + dy * 0.003))
+      adjust(span() / distance, angle() - twist)
+    } else if (points.size === 1 && moved >= 5) {
+      if (walking) {
+        look = Math.min(0.9, Math.max(-0.9, look + dy * 0.004))
+        adjust(1, -dx * 0.006)
+      } else pan(dx, dy)
     }
   }
   function up(e: PointerEvent) {
-    if (!points.delete(e.pointerId)) return
-    if (!points.size && moved < 7 && e.type === 'pointerup') hit(e.offsetX, e.offsetY)
+    if (
+      !points.delete(e.pointerId) ||
+      points.size ||
+      walking ||
+      moved >= 7 ||
+      e.type !== 'pointerup'
+    )
+      return
+    const u = e.offsetX,
+      v = e.offsetY
+    if (tap && Math.hypot(u - last[0], v - last[1]) < 38) {
+      clearTimeout(tap)
+      tap = undefined
+      const factor = Math.min(1.65, 2.55 / zoom)
+      pan(
+        (width / 2 - u) * (1 - 1 / factor),
+        (height / 2 - Math.min(73, height * 0.09) - v) * (1 - 1 / factor),
+      )
+      adjust(factor)
+    } else {
+      clearTimeout(tap)
+      last = [u, v]
+      tap = setTimeout(() => {
+        tap = undefined
+        hit(u, v)
+      }, 310)
+    }
   }
   function wheel(e: WheelEvent) {
     e.preventDefault()
@@ -280,10 +388,13 @@ export function createView(
   document.addEventListener('visibilitychange', wake, options)
   return {
     focus,
+    walk,
+    drive,
     traffic,
     adjust,
     reset,
     dispose() {
+      clearTimeout(tap)
       disposed = true
       cancelAnimationFrame(request)
       events.abort()

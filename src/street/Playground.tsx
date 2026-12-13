@@ -35,6 +35,24 @@ function StreetScene({
   onSelect: (r: Road) => void
   paused: boolean
 }) {
+  const [walking, setWalking] = useState(false)
+  function steer(e: React.PointerEvent<HTMLButtonElement>) {
+    const stick = e.currentTarget
+    if (e.type === 'pointerdown') stick.setPointerCapture(e.pointerId)
+    if (!stick.hasPointerCapture(e.pointerId)) return
+    const box = stick.getBoundingClientRect()
+    const dx = e.clientX - box.left - box.width / 2,
+      dy = e.clientY - box.top - box.height / 2
+    const radius = Math.max(32, Math.hypot(dx, dy))
+    stick.style.setProperty('--dx', (dx / radius) * 30 + 'px')
+    stick.style.setProperty('--dy', (dy / radius) * 30 + 'px')
+    view.current?.drive(dx / radius, dy / radius)
+  }
+  function stop(e: React.SyntheticEvent<HTMLButtonElement>) {
+    e.currentTarget.style.removeProperty('--dx')
+    e.currentTarget.style.removeProperty('--dy')
+    view.current?.drive(0, 0)
+  }
   const canvas = useRef<HTMLCanvasElement>(null)
   const pin = useRef<HTMLDivElement>(null)
   const view = useRef<ReturnType<typeof createView> | null>(null)
@@ -99,7 +117,7 @@ function StreetScene({
         ref={canvas}
         className="neighborhood"
         role="img"
-        aria-label="3D street scene. Drag to rotate, pinch to zoom or use the map controls."
+        aria-label="3D street scene. Drag to move, pinch to zoom or use the map controls."
         data-ready={ready}
       />
       {status === 'fallback' ? (
@@ -136,7 +154,49 @@ function StreetScene({
             {focus.name}
             {closed === focus.id ? ' · Closed' : ''}
           </div>
-          <div role="group" aria-label="Map controls" className="view-tools">
+          {ready && (
+            <button
+              className="walk-switch"
+              onClick={() => {
+                view.current?.walk(!walking)
+                setWalking(!walking)
+              }}
+            >
+              <Icon name={walking ? 'map' : 'road'} />
+              {walking ? 'Map' : 'Walk'}
+            </button>
+          )}
+          {walking && ready && (
+            <div className="walk-pad">
+              <button
+                className="stick"
+                aria-label="Move with joystick or arrow keys"
+                onPointerDown={steer}
+                onPointerMove={steer}
+                onPointerUp={stop}
+                onPointerCancel={stop}
+                onLostPointerCapture={stop}
+                onBlur={stop}
+                onKeyUp={stop}
+                onKeyDown={(e) => {
+                  const d: Record<string, [number, number]> = {
+                    ArrowUp: [0, -1],
+                    ArrowDown: [0, 1],
+                    ArrowLeft: [-1, 0],
+                    ArrowRight: [1, 0],
+                  }
+                  if (d[e.key]) {
+                    e.preventDefault()
+                    view.current?.drive(...d[e.key])
+                  }
+                }}
+              >
+                <span />
+              </button>
+              <small>Drag to look around</small>
+            </div>
+          )}
+          <div role="group" aria-label="Map controls" className="view-tools" hidden={walking}>
             <button aria-label="Zoom in" title="Zoom in" onClick={() => view.current?.adjust(1.22)}>
               +
             </button>
@@ -445,8 +505,10 @@ export function Playground({ roadId }: { roadId: string | null }) {
           ) : (
             <>
               <p>
-                Drag to rotate and tilt. Pinch to zoom. Tap a mapped road or use search, then choose
-                Close road. Reopen it to try another.
+                Drag with one finger to move. Double-tap to zoom in. Use two fingers to pinch, twist
+                or slide up and down to tilt. Tap Walk and push the joystick to move. Drag the
+                street to look around. Tap Map to return. Tap a mapped road or use search, then
+                choose Close road. Reopen it to try another.
               </p>
               <div className="sheet-list">
                 <button disabled={!road} onClick={share}>

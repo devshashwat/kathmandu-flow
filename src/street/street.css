@@ -491,3 +491,63 @@
     display: none;
   }
 }
+.street-page .walk-switch,
+.walk-pad {
+  position: absolute;
+  left: var(--space);
+  top: calc(max(var(--space), env(safe-area-inset-top)) + 66px);
+  background: var(--cream);
+  border-radius: 14px;
+  box-shadow: var(--float);
+  padding-inline: 14px;
+}
+.walk-pad {
+  top: 55%;
+  transform: translateY(-50%);
+  padding: 8px;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  background: #fffdf2df;
+}
+.street-page button.stick {
+  width: 108px;
+  height: 108px;
+  touch-action: none;
+  user-select: none;
+  border-radius: 50%;
+  background: #26333138;
+  border: 1px solid #26333163;
+}
+.street-page button.stick:active {
+  transform: none;
+}
+.stick span {
+  background: #203531;
+  border: 3px solid white;
+  box-shadow: 0 2px 6px #0004;
+  border-radius: 50%;
+  width: 48px;
+  height: 48px;
+  transform: translate(var(--dx, 0px), var(--dy, 0px));
+  pointer-events: none;
+}
+.walk-pad small {
+  font-size: 12px;
+  font-weight: 600;
+}
+@media (max-height: 650px) {
+  .walk-pad {
+    top: 43%;
+  }
+  .walk-pad small {
+    display: none;
+  }
+}
+@media (max-height: 470px) {
+  .walk-pad {
+    left: auto;
+    right: var(--space);
+    top: 42%;
+  }
+}

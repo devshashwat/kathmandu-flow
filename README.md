@@ -14,7 +14,7 @@ Kathmandu Flow is a browser-first traffic playground for Kathmandu Metropolitan 
 2. Tap **Close road**. The red stretch closes and traffic shifts to other routes. Tap the street named in the result to see it.
 3. Tap **Show before** and **Show closure** to compare the same view. **Details** explains how average travel time and street flows changed. Tap **Reopen road** to start over.
 
-Drag to tilt and rotate, pinch to zoom or use the controls on the right. Tap another mapped road or use the magnifying glass to find it in English or Nepali. The pause button stops the moving traffic and birds. The animation starts paused if your device prefers reduced motion. On devices without WebGL, use the overview or search.
+Drag with one finger to move the map. Double-tap to zoom in. Pinch or twist with two fingers to zoom or rotate. Slide both fingers vertically to tilt. Tap **Walk**, push the joystick to move and drag the street to look around. Tap **Map** to return. Tap another mapped road or use the magnifying glass to find it in English or Nepali. The pause button stops the moving traffic and birds. The animation starts paused if your device prefers reduced motion. On devices without WebGL, use the overview or search.
 
 ## Save or share
 
