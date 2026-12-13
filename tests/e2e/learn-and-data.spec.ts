@@ -62,8 +62,9 @@ test('keeps the map overview usable when WebGL is unavailable', async ({ page })
     })
   })
 
-  await page.goto('./#/explore')
-  await expect(page.locator('[data-map-status="fallback"]')).toBeVisible()
+  // Wait for the graph first. The fallback also loads map context before it can report readiness.
+  await openWorkspace(page)
+  await expect(page.locator('[data-map-status="fallback"]')).toBeVisible({ timeout: 45_000 })
   await expect(page.getByText(/interactive map unavailable/i)).toBeVisible()
   await expect(page.getByRole('img', { name: /road network overview/i })).toBeVisible()
 })
