@@ -2,6 +2,8 @@
 
 Kathmandu Flow source code is licensed under MIT. [Data Policy](DATA_POLICY.md) and [Data Sources](docs/DATA_SOURCES.md) describe the separate terms and provenance of the bundled geography. OpenStreetMap data is © OpenStreetMap contributors and licensed under ODbL 1.0. [OpenStreetMap copyright and license](https://www.openstreetmap.org/copyright)
 
+Global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey via AWS Terrain Tiles. Contains modified Copernicus Sentinel data (2025). See the [terrain notes](docs/TERRAIN.md) for credits and processing.
+
 The app uses React and React DOM (MIT) and MapLibre GL JS (BSD 3-Clause). The production build includes the resolved JavaScript notices in `third-party-licenses.md`. The following open fonts are self-hosted as unmodified Fontsource Web Open Font Format 2 subsets. Their complete notices are reproduced below.
 
 ## instrument-sans
