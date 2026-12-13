@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Opened the site and Playground directly on Durbar Marg with one-tap closures, before and after views, street search, and a separate saved editor.
+- Added an interactive street scene with the clock tower, Rani Pokhari, animated vehicles, pedestrians and birds, plus a lightweight opening picture and a 2D fallback.
+
 - Added 3D neighborhood views with local OpenStreetMap tiles, animated modeled traffic, street shortcuts and direct links from comparison results. The city overview stays available in both workspaces.
 
 - Redesigned the map and road controls around the selected street. Added an original Kathmandu illustration, a map label for the selection and a single-action closure for any searchable road.

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Playground } from '../street/Playground'
 import { Workspace } from '../features/playground/Workspace'
 import { BraessLesson } from '../features/learn/BraessLesson'
 import { OpenData } from '../features/open-data/OpenData'
@@ -14,19 +15,22 @@ const sections = [
 
 type Route = (typeof sections)[number]['route']
 
-function currentRoute(): { route: Route; roadId: string | null } {
+function currentRoute(): { route: Route | 'editor'; roadId: string | null } {
   const [path, query] = window.location.hash.split('?')
   const matchingSection = sections.find(({ route }) => path === `#/${route}`)
   return {
-    route: matchingSection?.route ?? 'explore',
-    roadId: matchingSection?.route === 'playground' ? new URLSearchParams(query).get('road') : null,
+    route: path === '#/editor' ? 'editor' : (matchingSection?.route ?? 'playground'),
+    roadId:
+      path === '#/editor' || matchingSection?.route === 'playground'
+        ? new URLSearchParams(query).get('road')
+        : null,
   }
 }
 
 export function App() {
   const [{ route, roadId }, setRoute] = useState(currentRoute)
   const [online, setOnline] = useState(() => navigator.onLine)
-  const isWorkspace = route === 'explore' || route === 'playground'
+  const isWorkspace = route === 'explore' || route === 'editor'
 
   useEffect(() => {
     const updateRoute = () => {
@@ -45,6 +49,7 @@ export function App() {
     }
   }, [])
 
+  if (route === 'playground') return <Playground key={roadId} roadId={roadId} />
   return (
     <>
       <a
@@ -59,7 +64,7 @@ export function App() {
       </a>
       <header className="masthead">
         <div className="masthead-inner">
-          <a className="brand" href="#/explore" aria-label="Kathmandu Flow home">
+          <a className="brand" href="#/playground" aria-label="Kathmandu Flow home">
             <svg viewBox="0 0 44 36" width="42" height="35" fill="none" aria-hidden="true">
               <path
                 d="M2 32h9c12 0 10-27 22-27h9M2 24h6c10 0 10-19 17-19M19 32c7 0 7-19 17-19h6"
@@ -89,7 +94,7 @@ export function App() {
       </header>
       <main id="main-content" tabIndex={-1}>
         <div hidden={!isWorkspace}>
-          <Workspace roadId={roadId} mode={route === 'playground' ? 'playground' : 'explore'} />
+          <Workspace roadId={roadId} mode={route === 'editor' ? 'playground' : 'explore'} />
         </div>
         {route === 'model-lab' && <ModelLab />}
         {route === 'learn' && <BraessLesson />}

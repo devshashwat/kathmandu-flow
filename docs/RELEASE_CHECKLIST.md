@@ -15,3 +15,9 @@
 - Reviewed atlas, Braess and Open Data captures at 1440 × 900, 1280 × 800, 768 × 1024 and 390 × 844. [Reference capture](screenshots/explore.png)
 - Verified the [public GitHub Pages site](https://devshashwat.github.io/kathmandu-flow/) on December 12, 2026. All 19 files downloaded from the public URL matched the production build from source commit `265964d` byte for byte.
 - Manual screen-reader review, cross-browser checks and Lighthouse remain pending.
+
+## Street Playground verification
+
+- Exercised the temporary closure, before and after comparison, result details, reopening, search, link sharing, reduced motion and the WebGL fallback in Chromium. Automated accessibility checks covered the mobile scene and search sheet. Inspected portrait, landscape, tablet and desktop layouts. Physical phones and manual screen reader checks remain unverified.
+- The Three.js scene loads on demand (about 146 KB compressed JavaScript). A phone-sized startup capture is about 59 KB. Geometry, animated models and illustration code leave the assignment worker and its time budget unchanged.
+- Verified 26 unit tests, five snapshot tests, a production build under a repository subpath and the production dependency audit. Source and design references are in the data registry and design guide.

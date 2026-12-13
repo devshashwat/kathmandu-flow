@@ -43,7 +43,7 @@ test('loads the map with local assets and displays attribution', async ({ page, 
 })
 
 test('closes and reopens a road, runs assignment, and compares with baseline', async ({ page }) => {
-  await openWorkspace(page, 'playground')
+  await openWorkspace(page, 'editor')
   await selectRoad(page)
   await page.getByRole('button', { name: 'Close road' }).click()
   await expect(page.getByRole('button', { name: 'Reopen road' })).toBeVisible()
@@ -70,7 +70,7 @@ test('closes and reopens a road, runs assignment, and compares with baseline', a
 test('exports and imports a closure, and preserves the edit after invalid import', async ({
   page,
 }) => {
-  await openWorkspace(page, 'playground')
+  await openWorkspace(page, 'editor')
   await selectRoad(page)
   await page.getByRole('button', { name: 'Close road' }).click()
 
@@ -108,7 +108,7 @@ test('exports and imports a closure, and preserves the edit after invalid import
 })
 
 test('selects a road and runs the scenario using the keyboard', async ({ page }) => {
-  await openWorkspace(page, 'playground')
+  await openWorkspace(page, 'editor')
   await page.keyboard.press('Tab')
   await expect(page.getByRole('link', { name: /skip to/i })).toBeFocused()
 
@@ -130,7 +130,7 @@ test.describe('touch viewport', () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
 
   test('selects, closes, runs, and reads the experiment on a phone', async ({ page }) => {
-    await openWorkspace(page, 'playground')
+    await openWorkspace(page, 'editor')
     await roadSearch(page).fill(roadName)
     await roadResult(page).tap()
     await page.getByRole('button', { name: 'Close road' }).tap()
@@ -143,8 +143,8 @@ test.describe('touch viewport', () => {
   })
 })
 
-test('runs a reversible Kanti Path example directly from the home page', async ({ page }) => {
-  await page.goto('./')
+test('runs a reversible Kanti Path example from the city map', async ({ page }) => {
+  await page.goto('./#/explore')
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Kanti Path')
   await page.getByRole('button', { name: 'Simulate closure' }).click()
   await page.getByRole('button', { name: 'See what changed' }).click({ timeout: simulationTimeout })
@@ -183,7 +183,7 @@ test('opens a linked 3D street, controls traffic and returns to the city', async
     (response) => response.url().endsWith('.pbf') && response.ok(),
     { timeout: 60000 },
   )
-  await openWorkspace(page, 'playground?road=osm-4840388-31152736-1464034173')
+  await openWorkspace(page, 'editor?road=osm-4840388-31152736-1464034173')
   await expect(page.getByRole('heading', { level: 1 })).toContainText('New Road')
   await waitForMap(page)
   await tile

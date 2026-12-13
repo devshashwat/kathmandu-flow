@@ -6,23 +6,21 @@
 
 Kathmandu Flow is a browser-first traffic playground for Kathmandu Metropolitan City. Explore mapped streets, close or reopen a road as a hypothetical change, and compare how two assignment models redistribute synthetic demand. The Learn view uses the same solver to explain Braess’s paradox.
 
-[![Open the Kathmandu Flow traffic playground](docs/screenshots/explore.png)](https://devshashwat.github.io/kathmandu-flow/#/playground)
+[![Open the Kathmandu Flow traffic playground](docs/screenshots/playground.png)](https://devshashwat.github.io/kathmandu-flow/#/playground)
 
-## Explore the streets
+## Try your first closure
 
-Start at Kanti Path or jump to New Road, Ratna Park or Swayambhu. Drag the map to move, use the curved arrows to rotate and press **Pause** to freeze the traffic. **City map** shows the whole network. **3D streets** returns to your selection. Search works in English and Nepali. Choose **Copy street link** to share the selected segment. The link leaves your saved edits private. Use the expand icon for a full-screen map in supported browsers.
+1. Open the [Playground](https://devshashwat.github.io/kathmandu-flow/#/playground). It starts on a stretch of Durbar Marg near Ghanta Ghar and Rani Pokhari.
+2. Tap **Close road**. The red stretch closes and traffic shifts to other routes. Tap the street named in the result to see it.
+3. Tap **Show before** and **Show closure** to compare the same view. **Details** explains how average travel time and street flows changed. Tap **Reopen road** to start over.
 
-The buildings use OpenStreetMap footprints with illustrative colors and estimated heights where needed. The cars illustrate the model's flow and travel times. Street details load on demand. You can still search and simulate on devices without WebGL.
+Drag to tilt and rotate, pinch to zoom or use the controls on the right. Tap another mapped road or use the magnifying glass to find it in English or Nepali. The pause button stops the moving traffic and birds. The animation starts paused if your device prefers reduced motion. On devices without WebGL, use the overview or search.
 
-## Try a closure
+## Save or share
 
-1. Open the playground and select **Simulate closure**. The first experiment closes a stretch of Kanti Path and runs the model. Pick another road on the map or search by its English or Nepali name to try the same experiment there.
-2. Choose **See what changed**. The comparison lists the largest increases and decreases on named streets. Each number describes one direction on a segment. Select a street under **Where traffic shifted** to visit it in 3D.
-3. Select **Undo** to restore the previous scenario. To try another street, use **Road search**, choose a segment, select **Close road**, then **Run simulation** and **See what changed**.
+Open the menu and select **Copy street link** to share the current location. Quick closures reset on reload. To keep a scenario or close multiple streets, select **Advanced editor**. Choose **Close road** and **Run simulation** there. The editor saves changes in this browser. Use **Scenario actions** to import or export a scenario. **City map** opens the network overview.
 
-If you return to a saved closure, choose **Run simulation** to recalculate it. To start fresh, open **Scenario actions** and choose **Reset scenario**. Export the scenario first if you want to keep it.
-
-The traffic comes from synthetic trips. The comparison illustrates how the model responds to a closure and cannot predict live road conditions.
+The model uses synthetic trips. The moving vehicles illustrate directional flows and travel times. The buildings use OpenStreetMap outlines with estimated heights and illustrative details. See [data sources and photo references](docs/DATA_SOURCES.md).
 
 ## Run locally
 

@@ -66,7 +66,7 @@ function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : 'The simulation could not complete.'
 }
 
-export function useExperiment() {
+export function useExperiment(persist = true) {
   const [bundle, setBundle] = useState<Bundle>()
   const [loadError, setLoadError] = useState('')
   const [loadAttempt, setLoadAttempt] = useState(0)
@@ -83,7 +83,10 @@ export function useExperiment() {
     void loadNetworkBundle()
       .then((loaded) => {
         if (!active) return
-        setTimeline({ ...initialTimeline, present: readStoredSettings(loaded) })
+        setTimeline({
+          ...initialTimeline,
+          present: persist ? readStoredSettings(loaded) : initialSettings,
+        })
         setBundle(loaded)
       })
       .catch((error: unknown) => {
@@ -92,16 +95,16 @@ export function useExperiment() {
     return () => {
       active = false
     }
-  }, [loadAttempt])
+  }, [loadAttempt, persist])
 
   useEffect(() => {
-    if (!bundle) return
+    if (!bundle || !persist) return
     try {
       localStorage.setItem(storageKey, scenarioDocument(bundle, settings))
     } catch {
       // The browser may block storage, while JSON export remains available.
     }
-  }, [bundle, settings])
+  }, [bundle, settings, persist])
 
   useEffect(() => {
     if (!bundle) return

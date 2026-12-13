@@ -1,10 +1,10 @@
 # Design
 
-Open directly into a civic atlas that invites experimentation. The map leads the workspace, followed by the active scenario and road details. An editor action needs an obvious consequence in the map and a textual explanation in the results.
+Open directly on Durbar Marg with a single closure action. The map leads the workspace, followed by the active scenario and road details. An editor action needs an obvious consequence in the map and a textual explanation in the results.
 
 ## Visual language
 
-The first screen pairs a question about the selected street with an interactive map. Keep the question, action, and street illustration on the same white surface. The black line drawing shows a bus and scooter in front of Kathmandu's pagodas. Vermilion ties the bus, road underline, and active navigation to the same palette. Reserve solid black buttons for the experiment and run actions. Separate road editing and results with rules. Keep shadows for controls floating over the map.
+The advanced editor pairs a question about the selected street with an interactive map. Keep the question, action, and street illustration on the same white surface. The black line drawing shows a bus and scooter in front of Kathmandu's pagodas. Vermilion ties the bus, road underline, and active navigation to the same palette. Reserve solid black buttons for the experiment and run actions. Separate road editing and results with rules. Keep shadows for controls floating over the map.
 
 | Role                | Color     |
 | ------------------- | --------- |
@@ -23,7 +23,7 @@ Keep local road geometry visually coherent at each zoom level. Distinguish geogr
 
 ## Interaction
 
-On desktop, start with the street question and the map side by side. The road label stays anchored as the map moves. Use the map search or pick a road directly. A single action runs a hypothetical closure of the selected segment. The strip below the map supports manual closures, inspection, model settings and history. Keep the road details expandable.
+In the editor, start with the street question and the map side by side. The road label stays anchored as the map moves. Use the map search or pick a road directly. A single action runs a hypothetical closure of the selected segment. The strip below the map supports manual closures, inspection, model settings and history. Keep the road details expandable.
 
 At 900 px and below, span the map across the workspace. On phones, keep the search and layers above the road network. Preserve a complete touch and keyboard path from road selection to closure, solve and comparison. Show all four comparison columns on small screens.
 
@@ -37,4 +37,10 @@ Review the real browser at 1440 × 900, 1280 × 800, 768 × 1024, and 390 × 844
 
 ## Street exploration
 
-Explore opens at city scale. Playground frames the selected street in 3D. Keep the city overview one action away. A completed closure zooms out for context and each named change links back to its own segment. Shared street links identify a segment and leave the recipient's local scenario intact. Keep the city colors quiet enough to distinguish the selected street and traffic colors. Stop animated vehicles for reduced motion, while moving the map and when the tab is hidden. The change overlay uses lines only.
+Explore opens at city scale. The advanced editor frames the selected street in 3D. Keep the city overview one action away. A completed closure zooms out for context and each named change links back to its own segment. Shared street links identify a segment and leave the recipient's local scenario intact. Keep the city colors quiet enough to distinguish the selected street and traffic colors. Stop animated vehicles for reduced motion, while moving the map and when the tab is hidden. The change overlay uses lines only.
+
+## Mobile Playground
+
+Use an edge-to-edge street view. Keep the question and primary action together at the bottom. A closed road changes color and gains a text label and barriers. Show a destination people can visit, with detailed comparisons in a dismissible sheet. Keep the editor and saved scenarios under the menu. The 3D view pauses behind sheets and respects reduced motion. A static capture of the same scene covers initial loading on Durbar Marg.
+
+The primary controls have 48 CSS pixel touch targets. The layout draws on [Android accessibility guidance](https://developer.android.com/guide/topics/ui/accessibility/apps), [W3C target size guidance](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html) and [Nielsen Norman Group's bottom sheet guidelines](https://www.nngroup.com/articles/bottom-sheet/).

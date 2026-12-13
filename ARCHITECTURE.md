@@ -46,3 +46,9 @@ Three runs of the static build at a repository subpath in headless Chromium 156 
 In the Codex Cloud workspace on December 8, 2026, the Braess kernel ran under Node 24.22.3 using a local Rolldown bundle, with 100 warmup runs then 1,000 measured solves per case. The four-node graph has five directed edges and one OD pair at 4,000 PCU/hour. Open-shortcut SO converged in 273 iterations at a relative gap of 9.70 × 10⁻⁷, with a 1.33 ms median and 1.83 ms 95th percentile. The other three cases converged in zero or one iteration, from 0.011 to 0.015 ms median. These timings measure the numerical kernel in isolation. Browser messaging and rendering add work.
 
 A separate three-runs-per-case Node kernel measurement used the bundled map graph (1,106 nodes, 2,145 directed edges and 12 synthetic OD pairs). At the workspace's 0.1% target, open-network baseline time ranged from 179 to 228 ms for UE and from 644 to 712 ms for SO. A modeled Ringroad closure ranged from 325 to 840 ms for UE and from 2,999 to 4,960 ms for SO. A modeled Durbar Marg closure ranged from 383 to 435 ms for UE and from 1,804 to 2,096 ms for SO. All cases in these measurements met the map's gap target. These are shared-workspace timings for selected scenarios.
+
+## Street Playground
+
+The root and `#/playground` routes mount a temporary experiment using the same assignment worker as the editor. The editor at `#/editor` and the atlas at `#/explore` retain the saved scenario. A road query in the hash selects a segment without transferring the scenario.
+
+The Three.js module loads on demand. It decodes nearby zoom-15 vector tiles into a local metric frame. The renderer batches architecture and ground geometry, caches the opaque color and depth buffers for a fixed view and draws instanced traffic and wildlife against that depth. A camera change refreshes both buffers. Search, numerical comparisons and a 2D overview remain available without WebGL.

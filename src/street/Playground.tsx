@@ -1,0 +1,491 @@
+import { useEffect, useRef, useState } from 'react'
+import { Icon } from '../components/Icon'
+import { distance, integer } from '../components/Labels'
+import type { Road } from '../data'
+import type { EdgeAssignment } from '../core/types'
+import { useExperiment } from '../features/playground/useExperiment'
+import { mostAffectedRoads } from '../features/playground/changes'
+import { MapOverview } from '../map/MapOverview'
+import type { ContextData } from '../map/model'
+import type { createView } from './view'
+import './street.css'
+
+const stops = [
+  'osm-171215507-31149202-268301932',
+  'osm-4840388-31152736-1464034173',
+  'osm-224839048-9684915039-313286659',
+  'osm-171603746-943246313-268301932',
+  'osm-233087384-1805146156-5066917669',
+]
+const empty: EdgeAssignment[] = []
+const emptyRoads: Road[] = []
+
+function StreetScene({
+  roads,
+  focus,
+  edges,
+  closed,
+  onSelect,
+  paused,
+}: {
+  roads: Road[]
+  focus: Road
+  edges: readonly EdgeAssignment[]
+  closed?: string
+  onSelect: (r: Road) => void
+  paused: boolean
+}) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const pin = useRef<HTMLDivElement>(null)
+  const view = useRef<ReturnType<typeof createView> | null>(null)
+  const [status, setStatus] = useState('loading')
+  const [displayed, setDisplayed] = useState<string>()
+  const callback = useRef(onSelect)
+  const context = useRef<ContextData>({ type: 'FeatureCollection', features: [] })
+  useEffect(() => {
+    callback.current = onSelect
+  }, [onSelect])
+  useEffect(() => {
+    let cancel = false
+    const host = canvas.current!
+    const fallback = () => {
+      view.current?.dispose()
+      view.current = null
+      setStatus('fallback')
+    }
+    host.addEventListener('webglcontextlost', fallback)
+    import('./view')
+      .then(({ createView }) => {
+        if (cancel) return
+        view.current = createView(canvas.current!, pin.current!, roads, (r) => callback.current(r))
+        setStatus('starting')
+      })
+      .catch(() => {
+        if (!cancel) setStatus('fallback')
+      })
+    return () => {
+      cancel = true
+      host.removeEventListener('webglcontextlost', fallback)
+      view.current?.dispose()
+      view.current = null
+    }
+  }, [roads])
+  const initialized = status !== 'loading' && status !== 'fallback'
+  useEffect(() => {
+    if (!initialized) return
+    let cancel = false
+    view.current
+      ?.focus(focus)
+      .then((s) => {
+        if (!cancel && s) {
+          setDisplayed(focus.id)
+          setStatus(s)
+        }
+      })
+      .catch(() => {
+        if (!cancel) setStatus('fallback')
+      })
+    return () => {
+      cancel = true
+    }
+  }, [focus, initialized])
+  useEffect(() => {
+    if (initialized) view.current?.traffic({ edges, paused, closed })
+  }, [edges, paused, closed, initialized])
+  const ready = displayed === focus.id && (status === 'ready' || status === 'partial')
+  return (
+    <>
+      <canvas
+        ref={canvas}
+        className="neighborhood"
+        role="img"
+        aria-label="3D street scene. Drag to rotate, pinch to zoom or use the map controls."
+        data-ready={ready}
+      />
+      {status === 'fallback' ? (
+        <>
+          <MapOverview
+            data={context}
+            contextLoaded={false}
+            camera={{ street: false, target: focus }}
+            onCameraChange={() => {}}
+            roads={roads}
+            selectedRoadId={focus.id}
+            onSelectRoad={(id) => {
+              const r = roads.find((r) => r.id === id)
+              if (r) onSelect(r)
+            }}
+            closedRoadIds={closed ? [closed] : []}
+          />
+          <span className="scene-note">3D unavailable · Select a road on the map</span>
+        </>
+      ) : (
+        <>
+          {!ready && (
+            <span role="status" className="scene-note">
+              Opening {focus.name}…
+            </span>
+          )}
+          {status === 'partial' && <span className="scene-note">Some buildings unavailable</span>}
+          <div
+            className="place-marker"
+            ref={pin}
+            data-ready={ready}
+            data-closed={!!closed && closed === focus.id}
+          >
+            {focus.name}
+            {closed === focus.id ? ' · Closed' : ''}
+          </div>
+          <div role="group" aria-label="Map controls" className="view-tools">
+            <button aria-label="Zoom in" title="Zoom in" onClick={() => view.current?.adjust(1.22)}>
+              +
+            </button>
+            <button
+              aria-label="Zoom out"
+              title="Zoom out"
+              onClick={() => view.current?.adjust(0.82)}
+            >
+              −
+            </button>
+            <button
+              aria-label="Rotate view"
+              title="Rotate view"
+              onClick={() => view.current?.adjust(1, Math.PI / 6)}
+            >
+              <Icon name="reset" size={22} />
+            </button>
+            <button
+              aria-label="Reset view"
+              title="Reset view"
+              onClick={() => view.current?.reset()}
+            >
+              <Icon name="compass" size={22} />
+            </button>
+          </div>
+        </>
+      )}
+    </>
+  )
+}
+
+export function Playground({ roadId }: { roadId: string | null }) {
+  const sim = useExperiment(false)
+  const roads = sim.bundle?.roads ?? emptyRoads
+  const [selected, setSelected] = useState(roadId ?? stops[0])
+  const road =
+    roads.find((r) => r.id === selected) ?? roads.find((r) => r.id === stops[0]) ?? roads[0]
+  const [paused, setPaused] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const [panel, setPanel] = useState<'menu' | 'find' | 'results' | null>(null)
+  const [query, setQuery] = useState('')
+  const [copy, setCopy] = useState('')
+  const dialog = useRef<HTMLDialogElement>(null)
+  const search = useRef<HTMLInputElement>(null)
+  const [before, setBefore] = useState(false)
+  const baseline = sim.baselineRun.result,
+    result = sim.result,
+    closed = sim.closedRoads[0]
+  const running = sim.experimentRun.status === 'running'
+  const active = before ? baseline : (result ?? baseline)
+  const changes = baseline && result ? mostAffectedRoads(roads, baseline, result) : []
+  const top =
+    changes.find((c) => c.delta > 0 && c.road.name !== closed?.name) ??
+    changes.find((c) => c.road.name !== closed?.name) ??
+    changes[0]
+  const timeDelta =
+    baseline?.meanTravelTimeSeconds != null && result?.meanTravelTimeSeconds != null
+      ? result.meanTravelTimeSeconds - baseline.meanTravelTimeSeconds
+      : null
+  const impact =
+    timeDelta == null
+      ? 'There are no completed trips to compare.'
+      : Math.abs(timeDelta) < 0.05
+        ? 'Average travel time stays the same.'
+        : 'The average completed trip takes ' +
+          (Math.abs(timeDelta) < 1
+            ? 'less than a second'
+            : integer.format(Math.abs(timeDelta)) + ' seconds') +
+          (timeDelta > 0 ? ' longer.' : ' less time.')
+  const q = query.trim().toLowerCase()
+  const matches = q
+    ? roads
+        .filter((r) => [r.name, r.nameNe].some((text) => text?.toLowerCase().includes(q)))
+        .sort((a, b) => b.lengthMeters - a.lengthMeters)
+        .slice(0, 60)
+    : stops.flatMap((id) => roads.filter((r) => r.id === id))
+  useEffect(() => {
+    if (panel) {
+      dialog.current?.showModal()
+      if (panel === 'find') search.current?.focus()
+    } else dialog.current?.close()
+  }, [panel])
+  function choose(r: Road) {
+    setSelected(r.id)
+    setCopy('')
+    setPanel(null)
+    setQuery('')
+    setBefore(false)
+  }
+  function reopen() {
+    sim.undo()
+    setBefore(false)
+    setPanel(null)
+    if (closed) choose(closed)
+  }
+  async function share() {
+    const url = new URL(window.location.href)
+    url.hash = '/playground?road=' + encodeURIComponent(road.id)
+    try {
+      await navigator.clipboard.writeText(url.href)
+      setCopy('Link copied')
+    } catch {
+      setCopy(url.href)
+    }
+  }
+  const problem = sim.baselineRun.error || sim.experimentRun.error
+  return (
+    <main id="main-content" className="street-page" tabIndex={-1}>
+      {selected === stops[0] && (
+        <picture className="street-poster" aria-hidden="true">
+          <source
+            media="(max-aspect-ratio: 4/5)"
+            srcSet={import.meta.env.BASE_URL + 'street/durbar-phone.jpg'}
+          />
+          <img src={import.meta.env.BASE_URL + 'street/durbar.jpg'} alt="" fetchPriority="high" />
+        </picture>
+      )}
+      {road && (
+        <StreetScene
+          roads={roads}
+          focus={road}
+          edges={active?.edges ?? empty}
+          closed={before ? undefined : closed?.id}
+          paused={paused || !!panel}
+          onSelect={choose}
+        />
+      )}
+      <header className="street-top">
+        <div className="street-brand">
+          <img src={import.meta.env.BASE_URL + 'mark.svg'} width="32" alt="" />
+          Kathmandu Flow
+        </div>
+        <div className="street-actions">
+          <button
+            aria-label="Find a road"
+            title="Find a road"
+            onClick={() => {
+              setQuery('')
+              setPanel('find')
+            }}
+          >
+            <Icon name="search" size={22} />
+            <span>Find a road</span>
+          </button>
+          <button
+            aria-label={paused ? 'Play traffic' : 'Pause traffic'}
+            title={paused ? 'Play traffic' : 'Pause traffic'}
+            onClick={() => setPaused(!paused)}
+          >
+            <Icon name={paused ? 'play' : 'pause'} size={20} />
+          </button>
+          <button aria-label="Menu" title="Menu" onClick={() => setPanel('menu')}>
+            <svg width="23" height="22" viewBox="0 0 22 22" aria-hidden="true">
+              <path d="M2 5h18M2 11h18M2 17h18" stroke="currentColor" strokeWidth="1.9" />
+            </svg>
+          </button>
+        </div>
+      </header>
+      <div className="street-bottom">
+        <section className="street-card" aria-live="polite">
+          {sim.loadError ? (
+            <>
+              <p role="alert">{sim.loadError}</p>
+              <button className="do-it" onClick={sim.retryLoad}>
+                Retry loading
+              </button>
+            </>
+          ) : !road ? (
+            <p>Loading Kathmandu…</p>
+          ) : problem ? (
+            <>
+              <p role="alert">{problem}</p>
+              <button className="do-it" onClick={closed ? reopen : sim.retryLoad}>
+                {closed ? 'Reopen road' : 'Retry'}
+              </button>
+            </>
+          ) : running || (result && !baseline) ? (
+            <>
+              <h1>Finding alternate routes…</h1>
+              <button className="do-it" onClick={reopen}>
+                Cancel
+              </button>
+            </>
+          ) : result && closed && baseline ? (
+            <div className="street-outcome">
+              <div>
+                <h1>
+                  {closed.name} {before ? 'before closure' : 'is closed'}
+                </h1>
+                <p>
+                  {result.unservedDemand > (baseline?.unservedDemand ?? 0) ? (
+                    'Some trips can no longer reach their destination.'
+                  ) : top ? (
+                    <>
+                      {top.delta > 0 ? 'More' : 'Less'} traffic on{' '}
+                      <button className="jump-result" onClick={() => choose(top.road)}>
+                        {top.road.name} <Icon name="external" size={15} />
+                      </button>
+                    </>
+                  ) : (
+                    'Little change on nearby roads.'
+                  )}
+                </p>
+              </div>
+              <div className="outcome-actions">
+                <button onClick={() => setBefore(!before)}>
+                  {before ? 'Show closure' : 'Show before'}
+                </button>
+                <button onClick={() => setPanel('results')}>Details</button>
+                <button className="do-it" onClick={reopen}>
+                  Reopen road
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="street-copy">
+                <h1>What if we closed {road.name}?</h1>
+                <p>Close this {distance(road.lengthMeters)} stretch to see where traffic goes.</p>
+              </div>
+              <button className="do-it" onClick={() => void sim.runExample(road)}>
+                <Icon name="block" size={20} />
+                Close road
+              </button>
+            </>
+          )}
+        </section>
+        <div className="credit-line">
+          <span>Simulated traffic · Illustrated city</span>
+          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
+            © OpenStreetMap contributors
+          </a>
+        </div>
+      </div>
+      <dialog
+        ref={dialog}
+        className="street-sheet"
+        aria-labelledby="sheet-heading"
+        onCancel={() => setPanel(null)}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) setPanel(null)
+        }}
+      >
+        <div className="sheet-content">
+          <header>
+            <h2 id="sheet-heading">
+              {panel === 'find'
+                ? 'Find a road'
+                : panel === 'results'
+                  ? 'Traffic changes'
+                  : 'Kathmandu Flow'}
+            </h2>
+            <button aria-label="Close panel" onClick={() => setPanel(null)}>
+              <Icon name="close" size={23} />
+            </button>
+          </header>
+          {panel === 'find' ? (
+            <>
+              <input
+                ref={search}
+                aria-label="Road search"
+                placeholder="Search in English or नेपाली"
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+              <div className="sheet-list">
+                {!q && <p>Explore a neighborhood</p>}
+                {matches.map((r) => (
+                  <button key={r.id} onClick={() => choose(r)}>
+                    <Icon name="pin" />
+                    <span>
+                      {r.name} {r.nameNe && <small lang="ne">{r.nameNe}</small>}
+                    </span>
+                    <small>{distance(r.lengthMeters)}</small>
+                  </button>
+                ))}
+                {!matches.length && <p>No roads found. Try a shorter name.</p>}
+              </div>
+            </>
+          ) : panel === 'results' && baseline && result ? (
+            <>
+              <p>{impact}</p>
+              {result.unservedDemand > 0 && (
+                <p>
+                  {integer.format(result.unservedDemand)} passenger car units per hour cannot reach
+                  their destination.
+                </p>
+              )}
+              <div className="sheet-list">
+                {changes.map(({ road: r, delta }) => (
+                  <button key={r.id} onClick={() => choose(r)}>
+                    <span>{r.name}</span>
+                    {delta > 0 ? '+' : ''}
+                    {integer.format(delta)} / h <Icon name="chevron" />
+                  </button>
+                ))}
+              </div>
+              <p>
+                Changes show the most affected direction on each street, in passenger car units per
+                hour. Select a street to visit it.
+              </p>
+              {(!result.converged || !baseline.converged) && (
+                <p>The model stopped before convergence. These results are approximate.</p>
+              )}
+            </>
+          ) : (
+            <>
+              <p>
+                Drag to rotate and tilt. Pinch to zoom. Tap a mapped road or use search, then choose
+                Close road. Reopen it to try another.
+              </p>
+              <div className="sheet-list">
+                <button disabled={!road} onClick={share}>
+                  <Icon name="link" />
+                  {copy === 'Link copied' ? copy : 'Copy street link'}
+                </button>
+                {copy.startsWith('http') && (
+                  <input
+                    aria-label="Street link"
+                    readOnly
+                    value={copy}
+                    onFocus={(e) => e.target.select()}
+                  />
+                )}
+                <a href="#/explore">
+                  <Icon name="map" />
+                  City map
+                </a>
+                <a href={'#/editor?road=' + encodeURIComponent(road?.id ?? '')}>
+                  <Icon name="layers" />
+                  Advanced editor
+                </a>
+                <a href="#/learn">
+                  <Icon name="book" />
+                  How traffic works
+                </a>
+                <a href="#/open-data">
+                  <Icon name="data" />
+                  Data and sources
+                </a>
+              </div>
+              <p>
+                These trips are simulated. The street view uses mapped footprints and illustrative
+                details. Quick closures leave your saved editor scenario unchanged.
+              </p>
+            </>
+          )}
+        </div>
+      </dialog>
+    </main>
+  )
+}
