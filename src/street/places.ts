@@ -19,9 +19,9 @@ export const places: Place[] = [
     name: 'Kathmandu Valley',
     location: [85.3165, 27.70707],
     roadId: 'osm-171215507-31149202-268301932',
-    yaw: 0.04,
-    pitch: 0.181,
-    distance: 1420,
+    yaw: 0.215,
+    pitch: 0.221,
+    distance: 1020,
     height: 0,
   },
   {

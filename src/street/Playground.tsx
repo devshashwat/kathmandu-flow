@@ -472,7 +472,10 @@ export function Playground({ roadId, place }: { roadId: string | null; place?: P
               <button
                 className="do-it"
                 onClick={() => {
+                  // A walker may be several blocks away or facing another direction.
+                  // Both sides of the comparison should show the selected road.
                   if (place) choose(road)
+                  else setRevisit((value) => value + 1)
                   void sim.runExample(road)
                 }}
               >

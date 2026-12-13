@@ -16,6 +16,7 @@
   border: 0;
   color: inherit;
   padding: 0;
+  touch-action: manipulation;
   min-height: 48px;
   min-width: 48px;
   font-weight: 620;
