@@ -299,6 +299,9 @@
   font-weight: 470;
   color: #545956;
 }
+.sheet-list [aria-current='location'] {
+  color: #9d311b;
+}
 .sheet-list p {
   margin: 10px 0;
   font-size: 14px;
@@ -464,7 +467,7 @@
   .street-card p {
     font-size: 13px;
   }
-  .street-copy p {
+  .street-copy:not(.place-copy) p {
     display: none;
   }
   .street-card h1 {
@@ -491,7 +494,7 @@
     display: none;
   }
 }
-.street-page .walk-switch,
+.view-switch,
 .walk-pad {
   position: absolute;
   left: var(--space);
@@ -499,7 +502,34 @@
   background: var(--cream);
   border-radius: 14px;
   box-shadow: var(--float);
+}
+.view-switch {
+  display: flex;
+  align-items: center;
+}
+.view-switch button {
   padding-inline: 14px;
+  gap: 6px;
+}
+.view-switch::before {
+  content: '';
+  width: 1px;
+  height: 22px;
+  background: #d8d7d0;
+  order: 1;
+}
+.view-switch button + button {
+  order: 2;
+}
+@media (max-width: 660px) {
+  .view-switch {
+    top: calc(max(var(--space), env(safe-area-inset-top)) + 56px);
+    border-radius: 12px;
+  }
+  .view-switch button {
+    padding-inline: 10px;
+    font-size: 15px;
+  }
 }
 .walk-pad {
   top: 55%;

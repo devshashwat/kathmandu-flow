@@ -1,4 +1,11 @@
-import { BufferGeometry, Float32BufferAttribute, Color, ShapeUtils, Vector2 } from 'three'
+import {
+  BufferGeometry,
+  Float32BufferAttribute,
+  Uint8BufferAttribute,
+  Color,
+  ShapeUtils,
+  Vector2,
+} from 'three'
 
 export type Point = [number, number]
 export type XYZ = [number, number, number]
@@ -26,7 +33,7 @@ export class Batch {
       colors.set(color, c)
     }
     this.positions.push(x, y, z)
-    this.colors.push(c.r, c.g, c.b)
+    this.colors.push(Math.round(c.r * 255), Math.round(c.g * 255), Math.round(c.b * 255))
   }
   quad(a: XYZ, b: XYZ, c: XYZ, d: XYZ, color: string) {
     const n = this.positions.length / 3
@@ -106,7 +113,7 @@ export class Batch {
   geometry() {
     const g = new BufferGeometry()
     g.setAttribute('position', new Float32BufferAttribute(this.positions, 3))
-    g.setAttribute('color', new Float32BufferAttribute(this.colors, 3))
+    g.setAttribute('color', new Uint8BufferAttribute(this.colors, 3, true))
     g.setIndex(this.indices)
     g.computeVertexNormals()
     return g

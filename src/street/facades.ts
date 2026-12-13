@@ -1,0 +1,318 @@
+import { CanvasTexture, BufferAttribute, SRGBColorSpace, type BufferGeometry } from 'three'
+import { rng, type Batch } from './geometry'
+
+// Every cell depicts a floor-height bay. Other district meshes sample the white
+// cell at (0,0), keeping the whole district in a single draw.
+const roofMaps = new WeakMap<Batch, number[]>()
+const uv = new WeakMap<Batch, number[]>()
+export function facadeUV(b: Batch, tile: number, reverse = false) {
+  let entries = uv.get(b)
+  if (!entries) uv.set(b, (entries = []))
+  entries.push(b.positions.length / 3 - 4, tile, +reverse)
+}
+// A separate mapping for irregular flat roofs preserves their OSM boundary.
+export function roofUV(b: Batch, count: number, tile: number, angle: number) {
+  let entries = roofMaps.get(b)
+  if (!entries) roofMaps.set(b, (entries = []))
+  const start = b.positions.length / 3 - count
+  let minX = Infinity,
+    minZ = Infinity,
+    maxX = -Infinity,
+    maxZ = -Infinity
+  const co = Math.cos(angle),
+    si = Math.sin(angle)
+  const corners = []
+  for (let i = start; i < start + count; i++) {
+    const x = b.positions[3 * i],
+      z = b.positions[3 * i + 2],
+      u = x * co + z * si,
+      v = z * co - x * si
+    corners.push([u, v])
+    minX = Math.min(u, minX)
+    maxX = Math.max(u, maxX)
+    minZ = Math.min(v, minZ)
+    maxZ = Math.max(v, maxZ)
+  }
+  corners.forEach(([u, v], i) =>
+    entries.push(
+      start + i,
+      (tile % 8) * 8192 + 256 + ((u - minX) * 7680) / Math.max(maxX - minX, 0.01),
+      256 + ((v - minZ) * 7680) / Math.max(maxZ - minZ, 0.01),
+    ),
+  )
+}
+export function applyFacadeUV(b: Batch, g: BufferGeometry) {
+  const entries = uv.get(b) ?? []
+  const coords = new Uint16Array((b.positions.length / 3) * 2)
+  const span = 8192
+  for (let i = 0; i < entries.length; i += 3) {
+    const start = entries[i] * 2,
+      tile = entries[i + 1],
+      u = (tile % 8) * span + 256,
+      v = (7 - (tile >> 3)) * span + 256
+    const left = entries[i + 2] ? u + 7680 : u,
+      right = entries[i + 2] ? u : u + 7680
+    coords.set([left, v, right, v, right, v + 7680, left, v + 7680], start)
+  }
+  const roofs = roofMaps.get(b) ?? []
+  for (let i = 0; i < roofs.length; i += 3) {
+    coords[roofs[i] * 2] = roofs[i + 1]
+    coords[roofs[i] * 2 + 1] = roofs[i + 2]
+  }
+  g.setAttribute('uv', new BufferAttribute(coords, 2, true))
+  return g
+}
+
+export const plaster = ['#b86349', '#f1d8ae', '#9ecbc5', '#e4a991', '#80a0ae', '#f6eddd']
+export const shopColors = [
+  '#99312b',
+  '#196351',
+  '#244d81',
+  '#925225',
+  '#a52736',
+  '#285285',
+  '#356861',
+  '#823a34',
+]
+const labels = ['चिया घर', 'औषधि', 'BOOKS', 'BAKERY', 'मःम', 'पसल', 'किराना', 'खाजा घर']
+const latin = ['TEA HOUSE', 'PHARMACY', 'BOOKS', 'BAKERY', 'MOMO', 'STORE', 'GROCERY', 'CAFE']
+export function createFacadeAtlas() {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 2048
+  const c = canvas.getContext('2d')!
+  const rect = (x: number, y: number, w: number, h: number, color: string) => {
+    c.fillStyle = color
+    c.fillRect(x, y, w, h)
+  }
+  rect(0, 0, 2048, 2048, 'white')
+  function cell(i: number) {
+    c.setTransform(1, 0, 0, 1, (i % 8) * 256 + 8, Math.floor(i / 8) * 256 + 8)
+  }
+  const r = rng(5827)
+  const shadow = '#1d181654',
+    iron = '#292c30',
+    sill = '#f3e2ca'
+  const fade = (x: number, y: number, w: number, h: number, color: string) => {
+    const shade = c.createLinearGradient(0, y, 0, y + h)
+    shade.addColorStop(0, color)
+    shade.addColorStop(1, 'transparent')
+    c.fillStyle = shade
+    c.fillRect(x, y, w, h)
+  }
+  for (let row = 0; row < 6; row++)
+    for (let k = 0; k < 8; k++) {
+      cell(row * 8 + k)
+      const brick = row === 0,
+        office = row === 4,
+        arch = row === 5,
+        door = k === 7
+      const wood = brick ? '#482a20' : k === 3 ? '#493531' : iron,
+        trim = brick ? '#704031' : sill
+      rect(-8, -8, 256, 256, plaster[row])
+      if (brick)
+        for (let i = -1; i < 31; i++)
+          for (let j = -1; j < 11; j++) {
+            const x = j * 24 + (i % 2) * 12
+            rect(x, i * 8, 24, 1, '#f2b28c88')
+            rect(x, i * 8, 1, 8, '#efc49a77')
+            rect(x + 1, i * 8 + 1, 23, 7, r() < 0.5 ? '#80332350' : '#ffb48425')
+          }
+      for (let j = 0; j < 36; j++) fade(r() * 240, r() * 235, 1 + r() * 6, r() * 75, '#594b3913')
+      fade(-8, 0, 256, 46, '#36231554')
+      rect(-8, 219, 256, 21, arch ? sill : brick ? wood : '#49352427')
+      rect(-8, 219, 256, 3, '#fff6d977')
+      if (k === 6) continue
+      const w = door ? 106 : office ? 229 : k === 2 ? 96 : k === 5 ? 182 : 146,
+        x = 120 - w / 2,
+        y = office ? 10 : arch ? 26 : 43,
+        h = door ? 232 - y : office ? 212 : 138
+      rect(x - 10, y + 13, w + 23, h + 3, shadow)
+      rect(x - 8, y - 6, w + 16, h + 12, trim)
+      c.save()
+      if (arch) {
+        c.beginPath()
+        c.roundRect(x, y, w, h, [w * 0.45, w * 0.45, 0, 0])
+        c.clip()
+      }
+      rect(x, y, w, h, wood)
+      const cols = door ? 2 : brick ? 3 : k === 5 ? 4 : 2
+      for (let j = 0; j < cols; j++) {
+        const a = x + 5 + (j * (w - 6)) / cols,
+          width = (w - 6) / cols - 4
+        rect(
+          a,
+          y + 6,
+          width,
+          h - 11,
+          door && !office
+            ? '#664035'
+            : brick
+              ? '#211918'
+              : k === 1
+                ? '#bd8652'
+                : office
+                  ? '#425f71'
+                  : '#3e4549',
+        )
+        if (brick && !door) {
+          c.save()
+          c.beginPath()
+          c.rect(a, y + 6, width, h - 11)
+          c.clip()
+          c.strokeStyle = '#835039'
+          c.lineWidth = 2
+          c.beginPath()
+          for (let t = -60; t < h + 60; t += 11)
+            for (const d of [-1, 1]) {
+              c.moveTo(a, y + t)
+              c.lineTo(a + width, y + t + d * width)
+            }
+          c.stroke()
+          c.restore()
+        } else if (door && !office) {
+          for (const t of [y + 42, y + 110]) {
+            rect(a + 4, t, width - 8, 60, '#915737')
+            rect(a + 6, t + 2, width - 12, 56, '#452c20')
+          }
+          rect(a + width / 2, y + 86, 4, 16, '#e7b460')
+        } else {
+          if (k === 0 || k === 3)
+            for (let t = 0; t < width * 0.65; t += 5)
+              rect(a + t, y + 9, 4, h - 16, t % 2 ? '#ad9278' : '#796758')
+          fade(a, y + 5, width, h * 0.81, '#b7d5e0b5')
+          rect(a, y + 6, 2, h - 12, '#e4faff85')
+          rect(a, y + h * 0.53, width, h * 0.34, '#07101928')
+        }
+      }
+      rect(x, y + 33, w, 5, wood)
+      if (k === 2 || arch || brick) rect(x, y + h * 0.72, w, 4, wood)
+      fade(x, y, w, 28, '#15110ee0')
+      c.restore()
+      rect(x - 14, y - 9, w + 28, 8, trim)
+      rect(x - 11, y + h + 3, w + 22, 8, trim)
+      fade(x - 11, y + h + 11, w + 22, 18, shadow)
+      if (brick) for (let a = x - 10; a < x + w + 9; a += 8) rect(a, y - 8, 4, 5, '#b4714d')
+    }
+  for (let i = 0; i < 8; i++) {
+    cell(48 + i)
+    rect(-8, -8, 256, 256, '#977f67')
+    rect(8, 62, 224, 168, '#211d1b')
+    if (i === 5) {
+      for (let j = 0; j < 24; j++) {
+        rect(10, 65 + j * 7, 220, 6, '#637b88')
+        rect(10, 65 + j * 7, 220, 2, '#91a0a5')
+      }
+    } else {
+      rect(12, 72, 216, 23, '#dba25f')
+      for (let j = 0; j < 3; j++) rect(22 + j * 75, 80, 43, 6, '#fff8e3')
+      for (const x of [14, 153]) {
+        for (let y = 115; y <= 215; y += 25) {
+          rect(x, y, 73, 4, '#997350')
+          for (let a = x; a < x + 66; a += 7)
+            rect(
+              a,
+              y,
+              6,
+              -6 - r() * 15,
+              ['#e0b251', '#a93625', '#865b54', '#4f7b71', '#dec8a1'][Math.floor(r() * 5)],
+            )
+        }
+      }
+      rect(11, 68, 218, 158, '#6995ac32')
+      for (const x of [10, 87, 150, 226]) rect(x, 64, 4, 165, '#ccc9b9')
+      rect(140, 139, 4, 35, '#efc477')
+    }
+    fade(8, 62, 224, 55, '#0f0804b5')
+    rect(-8, 230, 256, 18, '#ae9c84')
+    rect(-8, 230, 256, 3, sill)
+  }
+  // An alpha-cut leaf spray. Keep white padding at the texture origin for
+  // geometry without UVs. Randomised leaves catch the sun at the crown edges.
+  cell(56)
+  c.clearRect(0, 0, 240, 240)
+  for (let i = 0; i < 46; i++) {
+    const r0 = Math.sqrt(r()) * 92,
+      t = r() * Math.PI * 2
+    const x = 120 + r0 * Math.cos(t),
+      y = 120 + r0 * Math.sin(t)
+    for (let j = 0; j < 21; j++) {
+      const d = r() * 25,
+        a = r() * Math.PI * 2
+      const value = Math.floor(114 + r() * 141)
+      c.fillStyle = 'rgb(' + [value, value, value].join(',') + ')'
+      c.beginPath()
+      c.ellipse(
+        x + Math.cos(a) * d,
+        y + Math.sin(a) * d,
+        4 + r() * 6,
+        2 + r() * 3,
+        a,
+        0,
+        Math.PI * 2,
+      )
+      c.fill()
+    }
+  }
+  for (let tile = 57; tile < 64; tile++) {
+    cell(tile)
+    const base = ['#bcb2a4', '#afa59b', '#99533a', '#365f80', '#374956', '#f8ebe0', '#a44e39'][
+      tile - 57
+    ]
+    rect(-8, -8, 256, 256, base)
+    if (tile < 59) {
+      for (let i = 0; i < 600; i++)
+        rect(r() * 240, r() * 240, r() * 20, r() * 14, r() > 0.5 ? '#4c443610' : '#fff8e314')
+      for (let y = 38; y < 240; y += 60) rect(0, y, 240, 1, '#4436264a')
+      for (let i = 0; i < 4; i++) {
+        fade(0, 0, 240, 18, '#3e332784')
+        c.translate(240, 0)
+        c.rotate(Math.PI / 2)
+      }
+    } else if (tile === 59 || tile === 63) {
+      for (let y = 0; y < 240; y += 15)
+        for (let x = 0; x < 240; x += 9) {
+          rect(x, y, 8, 14, r() > 0.5 ? '#68302c48' : '#f98d612d')
+          rect(x, y, 2, 15, '#61221488')
+          rect(x + 3, y, 2, 14, '#ffa78069')
+          rect(x, y, 9, 2, '#43271f90')
+        }
+    } else if (tile === 60) {
+      for (let x = 0; x < 240; x += 5) {
+        rect(x, 0, 2, 240, '#84b2cd')
+        rect(x + 2, 0, 2, 240, '#254763')
+      }
+    } else if (tile === 61) {
+      for (let i = 0; i < 240; i += 12) {
+        const line = i % 60 ? '#547797' : '#bacad0'
+        rect(i, 0, 1, 240, line)
+        rect(0, i, 240, 1, line)
+      }
+    } else for (let x = 0; x < 240; x += 24) rect(x, 0, 12, 240, '#a9412f')
+  }
+  function signs(nepali: boolean) {
+    for (let i = 0; i < 8; i++) {
+      cell(48 + i)
+      rect(-8, -8, 256, 70, shopColors[i])
+      for (const y of [4, 55]) rect(3, y, 234, 2, '#ffeba1')
+      c.textAlign = 'center'
+      c.font = 'bold 32px "Noto Sans Devanagari Variable", sans-serif'
+      c.fillStyle = '#fff4de'
+      c.fillText((nepali ? labels : latin)[i], 120, 42, 206)
+    }
+  }
+  signs(false)
+  const map = new CanvasTexture(canvas)
+  map.colorSpace = SRGBColorSpace
+  map.anisotropy = 4
+  if (document.fonts)
+    void document.fonts
+      .load('bold 32px "Noto Sans Devanagari Variable"', 'नेपाली')
+      .then((fonts) => {
+        if (fonts.length) {
+          signs(true)
+          map.needsUpdate = true
+        }
+      })
+      .catch(() => {})
+  return map
+}

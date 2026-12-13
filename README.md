@@ -14,6 +14,8 @@ Kathmandu Flow is a browser-first traffic playground for Kathmandu Metropolitan 
 2. Tap **Close road**. The red stretch closes and traffic shifts to other routes. Tap the street named in the result to see it.
 3. Tap **Show before** and **Show closure** to compare the same view. **Details** explains how average travel time and street flows changed. Tap **Reopen road** to start over.
 
+Tap **Places** to visit [Kathmandu Valley](https://devshashwat.github.io/kathmandu-flow/#/playground?place=valley), Boudhanath, Swayambhunath, Kathmandu Durbar Square, Pashupatinath or Dharahara. The menu can copy a link to that view. Closing a road from a place brings the nearby road into focus.
+
 Drag with one finger to move the map. Double-tap to zoom in. Pinch or twist with two fingers to zoom or rotate. Slide both fingers vertically to tilt. Tap **Walk**, push the joystick to move and drag the street to look around. Tap **Map** to return. Tap another mapped road or use the magnifying glass to find it in English or Nepali. The pause button stops the moving traffic and birds. The animation starts paused if your device prefers reduced motion. On devices without WebGL, use the overview or search.
 
 ## Save or share
@@ -42,6 +44,7 @@ npm run preview
 
 ## Data and model
 
+- **Illustrated** buildings and landmarks use [mapped locations and photo references](docs/LANDMARKS.md). The [terrain](docs/TERRAIN.md) combines USGS elevation with modified Copernicus Sentinel data (2025). Distant peaks use exaggerated relief. Individual buildings, vegetation, vehicle models and pedestrian access are approximate.
 - **Mapped** streets and the approximate municipal outline come from a December 7, 2026 OpenStreetMap snapshot. The experiment graph covers 1,318 selected road segments and limited boundary connections. Find coverage, dates, checksums and attribution in [Data Sources](docs/DATA_SOURCES.md).
 - **Estimated** speed and capacity assumptions supply gaps in mapping and make congestion costs computable. See the road inspector and **Open Data** for the assumptions that apply to a particular run.
 - **Synthetic** origin–destination demand and the Braess teaching fixture make experiments reproducible. The bundled demand represents a constructed study hour.

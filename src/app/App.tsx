@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Playground } from '../street/Playground'
+import { places, type Place } from '../street/places'
 import { Workspace } from '../features/playground/Workspace'
 import { BraessLesson } from '../features/learn/BraessLesson'
 import { OpenData } from '../features/open-data/OpenData'
@@ -15,20 +16,20 @@ const sections = [
 
 type Route = (typeof sections)[number]['route']
 
-function currentRoute(): { route: Route | 'editor'; roadId: string | null } {
+function currentRoute(): { route: Route | 'editor'; roadId: string | null; place?: Place } {
   const [path, query] = window.location.hash.split('?')
+  const params = new URLSearchParams(query)
   const matchingSection = sections.find(({ route }) => path === `#/${route}`)
   return {
     route: path === '#/editor' ? 'editor' : (matchingSection?.route ?? 'playground'),
     roadId:
-      path === '#/editor' || matchingSection?.route === 'playground'
-        ? new URLSearchParams(query).get('road')
-        : null,
+      path === '#/editor' || matchingSection?.route === 'playground' ? params.get('road') : null,
+    place: places.find((p) => p.slug === params.get('place')),
   }
 }
 
 export function App() {
-  const [{ route, roadId }, setRoute] = useState(currentRoute)
+  const [{ route, roadId, place }, setRoute] = useState(currentRoute)
   const [online, setOnline] = useState(() => navigator.onLine)
   const isWorkspace = route === 'explore' || route === 'editor'
 
@@ -49,7 +50,7 @@ export function App() {
     }
   }, [])
 
-  if (route === 'playground') return <Playground key={roadId} roadId={roadId} />
+  if (route === 'playground') return <Playground roadId={roadId} place={place} />
   return (
     <>
       <a

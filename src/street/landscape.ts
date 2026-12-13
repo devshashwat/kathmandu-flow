@@ -1,3 +1,8 @@
+import { applyFacadeUV } from './facades'
+import { dry, type Cover } from './cover'
+import { landmarks, replacesBuilding } from './landmarks'
+import { planting, shrub } from './vegetation'
+import { causeway, ground, sections, surfaces, interpolate } from './surfaces'
 import { Batch, local, rng, type Point } from './geometry'
 import { buildings } from './buildings'
 import type { Footprint } from './district'
@@ -37,170 +42,257 @@ export function streets(roads: readonly Road[], origin: Point) {
 }
 export type Street = ReturnType<typeof streets>[number]
 
-function tree(b: Batch, x: number, z: number, size: number, random: () => number, purple: boolean) {
-  const palette = purple
-    ? ['#8954a4', '#ba89d0', '#a472be', '#b07ccd', '#845699']
-    : ['#547349', '#869452', '#6d894b', '#466a45', '#97a55f']
-  b.drum(x, 0.04, z, 0.28, 0.14, size * 0.66, '#6b5340', 5)
-  const count = Math.hypot(x, z) < 150 ? 16 : 5
-  for (let i = 0; i < count; i++) {
-    const a = i * 2.4,
-      r = Math.sqrt(i / count) * size * 0.39
-    const u = x + Math.cos(a) * r,
-      v = z + Math.sin(a) * r,
-      h = size * (0.83 + 0.16 * random()) - r * 0.68
-    const radius = size * (0.125 + random() * 0.13)
-    const color = palette[Math.floor(random() * palette.length)]
-    b.drum(u, h - radius, v, radius * 0.35, radius, radius, color, 6, a)
-    b.drum(u, h, v, radius, radius * 0.5, radius * 0.72, color, 6, a)
-    b.drum(u, h + 0.72 * radius, v, radius * 0.5, 0, radius * 0.19, color, 6, a)
+function wires(b: Batch, start: Point, end: Point) {
+  const height = [7.34, 6.84, 6.36, 6.26]
+  for (let j = 0; j < height.length; j++) {
+    const wire = (t: number, offset: number): [number, number, number] => {
+      const [x, z] = interpolate(start, end, t)
+      return [x, height[j] - 4 * t * (1 - t) * (0.41 + 0.18 * j) + offset, z]
+    }
+    for (let i = 0; i < 7; i++) {
+      const t = i / 7,
+        u = (i + 1) / 7,
+        w = j === 2 ? 0.065 : 0.035
+      b.quad(wire(t, 0), wire(t, w), wire(u, w), wire(u, 0), '#2e302f')
+    }
   }
 }
-export function districtModel(features: Footprint[], origin: Point, paths: Street[]) {
-  const b = new Batch(),
-    random = rng(984)
-  b.box(0, -0.5, 0, 2000, 0.8, 2000, '#c9bca4')
-  const pond = local([85.3153, 27.7078], origin)
-  for (const { kind, ring } of features) {
-    if (kind === 'building') continue
-    const water = kind === 'water',
-      park = kind === 'garden'
-    if (water || park) {
-      b.polygon(ring, water ? 0.016 : -0.065, water ? '#64a5a4' : '#9da86e')
-      if (park) {
-        for (let i = 0; i < ring.length - 1; i++) {
-          const [x, z] = ring[i]
-          if (
-            Math.hypot(x, z) < 210 &&
-            random() < 0.72 &&
-            !paths.some((s) =>
-              s.segments.some(({ a, b }) => segmentDistance([x, z], a, b) < s.width / 2 + 1),
-            )
-          )
-            tree(b, x, z, 5 + 5 * random(), random, random() < 0.12)
-        }
-      }
+
+function streetDetail(
+  b: Batch,
+  path: Street,
+  paths: Street[],
+  plants: ReturnType<typeof planting>,
+) {
+  const { segments, width: w, length, road, laneCount, at } = path
+  const durbar = road.name === 'Durbar Marg'
+  const random = rng([...road.id].reduce((sum, s) => Math.imul(sum, 31) + s.charCodeAt(0), 3))
+  const step = (d: number, o: number): Point => {
+    const { x, z } = at(d, o)
+    return [x, z]
+  }
+  const junction = (pt: Point) =>
+    paths.some(
+      (s) =>
+        s !== path && s.segments.some(({ a, b }) => segmentDistance(pt, a, b) < s.width / 2 + 1.35),
+    )
+  const paint = '#e7dfc7'
+  const wear = rng(Math.round(length * 100))
+  // Inset drains along the gutter, and occasional resurfaced asphalt.
+  for (let d = 15; d < length - 10; d += 24) {
+    const side = wear() < 0.5 ? -1 : 1
+    const edge = side * (w / 2 - 0.16)
+    const [x, z] = step(d, edge)
+    if (Math.hypot(x, z) > 85 || junction([x, z])) continue
+    b.strip(step(d - 0.38, edge), step(d + 0.38, edge), 0.29, 0.115, '#393a38')
+    for (let i = -3; i <= 3; i++) {
+      const center = d + i * 0.093
+      b.strip(step(center - 0.019, edge), step(center + 0.019, edge), 0.28, 0.124, '#66665f')
     }
-    for (let i = 0; i < ring.length - 1; i++) {
-      if (water) {
-        const [x, z] = ring[i],
-          [a, c] = ring[i + 1],
-          l = Math.hypot(a - x, c - z)
-        b.strip(ring[i], ring[i + 1], 2.3, 0.05, '#e5d7bb')
-        if (l > 28 && Math.hypot(x, z) < 300) {
-          b.box((x + a) / 2, 0.34, (z + c) / 2, l, 0.58, 0.45, '#a3785d', Math.atan2(c - z, a - x))
-          for (let d = 0; d < l; d += 4)
-            b.box(x + ((a - x) * d) / l, 0.66, z + ((c - z) * d) / l, 0.6, 1.24, 0.6, '#e2ceac')
-        }
-      } else if (!park)
+    const track = side * (w / 2 - 0.95)
+    if (wear() > 0.5)
+      b.strip(step(d + 1, track), step(d + 2 + wear() * 2, track), 0.84, 0.101, '#504f4e')
+  }
+  for (const { a, b: end, angle } of segments) {
+    sections(a, end, 6, (p, q, l) => {
+      const [x, z] = interpolate(p, q, 0.5),
+        near = Math.hypot(x, z) < 128
+      b.strip(p, q, w, 0.09, '#585758')
+      for (const side of [-1, 1]) {
+        const g = side * (w / 2 + 0.98)
+        const sx = x - Math.sin(angle) * g,
+          sz = z + Math.cos(angle) * g
+        if (junction([sx, sz])) continue
+        b.strip(p, q, 0.31, 0.104, '#787368', side * (w / 2 - 0.155))
+        b.strip(p, q, 0.1, 0.12, '#d7b864', side * (w / 2 - 0.37))
+        b.strip(p, q, 2, 0.205, durbar ? '#bfaa98' : '#baa892', g)
+        const offset = side * (w / 2 + 0.105)
+        const cx = x - Math.sin(angle) * offset,
+          cz = z + Math.cos(angle) * offset
+        if (near) {
+          b.box(cx, 0.1, cz, l + 0.02, 0.26, 0.245, '#d3c8b3', angle)
+          const n = Math.ceil(l / 1.4)
+          for (let j = 0; j < n; j++) {
+            const [u, v] = interpolate(p, q, j / n)
+            const a = u - Math.sin(angle) * g,
+              c = v + Math.cos(angle) * g
+            b.strip(
+              [a - Math.cos(angle) * 0.012, c - Math.sin(angle) * 0.012],
+              [a + Math.cos(angle) * 0.012, c + Math.sin(angle) * 0.012],
+              1.53,
+              0.216,
+              '#938477',
+            )
+            if (durbar && j % 2 === 0)
+              b.box(
+                cx + Math.cos(angle) * l * ((j + 0.5) / n - 0.5),
+                0.113,
+                cz + Math.sin(angle) * l * ((j + 0.5) / n - 0.5),
+                l / n,
+                0.25,
+                0.254,
+                '#55534e',
+                angle,
+              )
+          }
+          if (durbar) b.strip(p, q, 0.21, 0.214, '#d7b363', g + side * 0.26)
+        } else b.strip(p, q, 0.26, 0.23, '#cfc2a9', offset)
+      }
+    })
+    if (Math.hypot(...a) < 460) b.drum(a[0], 0.04, a[1], w / 2, w / 2, 0.04, '#585758', 10)
+  }
+  for (let i = 1; i < laneCount; i++) {
+    const offset = (i * w) / laneCount - w / 2
+    for (let d = 10; d < length - 11; d += 5) {
+      const pt = step(d, offset)
+      if (Math.hypot(...pt) < 455)
         b.strip(
-          ring[i],
-          ring[i + 1],
-          kind === 'local' ? 4.5 : kind === 'river' ? 12 : 2,
-          -0.01,
-          kind === 'river' ? '#7c9997' : kind === 'lane' ? '#ebdfc6' : '#978e84',
+          pt,
+          step(d + 2.68, offset),
+          0.13,
+          0.126,
+          road.direction === 'two-way' && i === laneCount / 2 ? '#d7b864' : paint,
         )
     }
   }
-  if (Math.hypot(...pond) < 330)
-    for (let i = 0; i < 550; i++) {
-      const x = pond[0] + (random() - 0.5) * 150,
-        z = pond[1] + (random() - 0.5) * 108
-      if (Math.abs(z - pond[1]) < 10) continue
-      b.strip(
-        [x, z],
-        [x + random() * 4, z - 0.3],
-        0.17,
-        0.052,
-        random() > 0.5 ? '#a8ccc0' : '#538e94',
-      )
+  if (length > 35)
+    for (const d of [6, length - 8]) {
+      if (Math.hypot(...step(d, 0)) > 380) continue
+      for (let j = -w / 2 + 0.62; j < w / 2 - 0.31; j += 0.86)
+        b.strip(step(d, j), step(d + 2.35, j), 0.41, 0.136, paint)
     }
-  if (Math.hypot(...pond) < 330) {
+  let prev: Point | undefined
+  for (let d = 13; d < length - 7; d += 27) {
+    const { x, z, angle } = at(d, w / 2 + 0.55)
+    if (Math.hypot(x, z) > 258 || plants.occupied(x, z)) {
+      prev = undefined
+      continue
+    }
+    const post = durbar ? '#475250' : '#9d988d'
+    b.drum(x, -0.18, z, 0.146, 0.078, 7.85, post, 6)
+    b.drum(x, 0.23, z, 0.176, 0.17, 0.63, '#474c4b', 6)
+    if (!durbar) {
+      if (prev) wires(b, prev, [x, z])
+      prev = [x, z]
+      for (const h of [7.36, 6.84, 6.37]) b.box(x, h, z, 0.17, 0.1, 0.45, '#434644', angle)
+      if (d % 2 === 0) continue
+    }
+    const arm = at(d, w / 2 - 0.48),
+      light = at(d, w / 2 - 1.41)
+    b.box(arm.x, 7.63, arm.z, 0.115, 0.13, 2.21, post, angle)
+    b.box(light.x, 7.59, light.z, 0.42, 0.16, 0.93, '#647270', angle)
+    b.box(light.x, 7.49, light.z, 0.35, 0.06, 0.82, '#fcf1cf', angle)
+  }
+  for (let d = 11; d < length - 7; d += durbar ? 12 : 21) {
     for (const side of [-1, 1]) {
+      const { x, z } = at(d, side * (w / 2 + (durbar ? 3.28 : 1.73)))
+      if (!durbar && random() >= 0.38) continue
+      const size = (durbar ? 7 : 5) + random() * 4
+      const purple = durbar && random() < 0.59
+      const planted = plants.tree(x, z, size, purple)
+      if (planted && purple && Math.hypot(x, z) < 78) {
+        // Jacaranda blossoms gather on the paving and at the gutter.
+        const fall = rng(Math.round(d * 123))
+        for (let i = 0; i < 46; i++) {
+          const t = d + (fall() - 0.5) * 7
+          const pavement = fall() < 0.78
+          const offset = side * (w / 2 + (pavement ? 0.28 + fall() * 1.56 : -0.08 - fall() * 0.24))
+          b.strip(
+            step(t, offset),
+            step(t + 0.04 + fall() * 0.09, offset + 0.037),
+            0.035 + fall() * 0.06,
+            pavement ? 0.226 : 0.129,
+            fall() < 0.5 ? '#926496' : '#b984c9',
+          )
+        }
+      }
+    }
+  }
+  if (!durbar) return
+  // Railing on the garden side and low planting beds on the campus side.
+  for (let d = 6; d < length - 9; d += 3) {
+    const { x, z, angle } = at(d + 1.5, w / 2 + 2.05)
+    if (Math.hypot(x, z) > 215) continue
+    if (!junction([x, z])) {
+      b.box(x, 0.23, z, 3.04, 0.46, 0.32, '#b3997c', angle)
+      for (const y of [0.55, 1.18]) b.box(x, y, z, 3.04, 0.07, 0.073, '#3c4547', angle)
+      const p = at(d, w / 2 + 2.05)
+      b.box(p.x, 0.7, p.z, 0.23, 1.36, 0.23, '#ded7c0', angle)
+      if (Math.hypot(x, z) < 115)
+        for (let i = 1; i < 12; i++) {
+          const t = at(d + 0.25 * i, w / 2 + 2.05)
+          const u = Math.cos(angle) * 0.019,
+            v = Math.sin(angle) * 0.019
+          b.quad(
+            [t.x - u, 0.44, t.z - v],
+            [t.x - u, 1.18, t.z - v],
+            [t.x + u, 1.18, t.z + v],
+            [t.x + u, 0.44, t.z + v],
+            '#45504f',
+          )
+        }
+    }
+    const pt = at(d + 1.5, -w / 2 - 2.5)
+    if (plants.occupied(pt.x, pt.z)) continue
+    b.box(pt.x, 0.13, pt.z, 3.05, 0.5, 0.92, '#9e7157', pt.angle)
+    for (let i = 0; i < 4; i++) {
+      const p = at(d + i * 0.8, -w / 2 - 2.5)
+      shrub(b, p.x, p.z, 0.92 + random() * 0.37, random)
+    }
+  }
+}
+
+export function districtModel(
+  features: Footprint[],
+  origin: Point,
+  paths: Street[],
+  cover: Cover = dry,
+) {
+  const b = new Batch()
+  const pond = local([85.3153, 27.7078], origin)
+  ground(b, cover)
+  surfaces(b, features, pond)
+  causeway(b, pond)
+  const plants = planting(b, features, paths, origin)
+  for (const path of paths) streetDetail(b, path, paths, plants)
+  if (Math.hypot(...pond) < 425) {
+    const random = rng(984)
+    for (const side of [-1, 1])
       for (let i = 0; i < 16; i++) {
         const x = pond[0] + (random() - 0.5) * 150,
-          z = pond[1] + side * (68 + random() * 4)
-        tree(b, x, z, 4 + random() * 5, random, random() < 0.12)
+          z = pond[1] + side * (69 + random() * 4)
+        plants.tree(x, z, 5 + random() * 6, random() < 0.16)
       }
-    }
-    for (let i = 0; i < 12; i++)
-      tree(
-        b,
-        pond[0] + 93 + random() * 6,
-        pond[1] + (i - 6) * 10,
-        5 + random() * 4,
-        random,
-        random() < 0.27,
+    for (let i = 0; i < 14; i++)
+      plants.tree(
+        pond[0] + 94 + random() * 6,
+        pond[1] + (i - 7) * 10,
+        5 + random() * 5,
+        random() < 0.33,
       )
-    for (let i = 0; i < 18; i++)
-      tree(
-        b,
+    for (let i = 0; i < 17; i++)
+      plants.tree(
         pond[0] + 115 + random() * 22,
         pond[1] + 142 + random() * 19,
-        4 + random() * 6,
-        random,
-        random() < 0.13,
+        6 + random() * 6,
+        random() < 0.24,
       )
-    b.box(pond[0] + 115, -0.06, pond[1] + 144, 41, 0.1, 30, '#929e6d', -0.34)
   }
-  buildings(b, features, origin)
-  for (const path of paths) {
-    const { segments, width: w, length, road, laneCount, at } = path
-    const durbar = road.name === 'Durbar Marg'
-    for (const { a, b: end } of segments) {
-      b.strip(a, end, w + 4, 0.04, '#cfc5b6')
-      b.strip(a, end, w + 0.6, 0.065, '#f0debc')
-      b.strip(a, end, w, 0.09, '#616268')
-      b.drum(a[0], 0.065, a[1], w / 2, w / 2, 0.02, '#616268', 12)
-      for (const sign of [-1, 1]) b.strip(a, end, 0.11, 0.117, '#ede0ba', sign * (w / 2 - 0.25))
-    }
-    if (durbar) {
-      for (let i = 0; i < length - 10; i += 7) {
-        const pt = at(i + 5, -w / 2 - 2.5)
-        b.box(pt.x, 0.41, pt.z, 6.91, 0.84, 1.03, '#718149', pt.angle)
-      }
-    }
-    const step = (d: number, o: number): Point => {
-      const { x, z } = at(d, o)
-      return [x, z]
-    }
-    for (let i = 1; i < laneCount; i++) {
-      const offset = (i * w) / laneCount - w / 2
-      for (let d = 7; d < length - 8; d += 5)
-        b.strip(
-          step(d, offset),
-          step(d + 2.8, offset),
-          0.14,
-          0.138,
-          road.direction === 'two-way' ? '#f1ce77' : '#f8f4df',
-        )
-    }
-    if (length > 35)
-      for (const d of [6, length - 8])
-        for (let j = -w / 2 + 0.55; j < w / 2 - 0.3; j += 0.82)
-          b.strip(step(d, j), step(d + 2.5, j), 0.39, 0.15, '#f1eddd')
-    for (let d = 10; d < length - 8; d += durbar ? 13 : 29) {
-      for (const side of [-1, 1]) {
-        const { x, z, angle } = at(d, side * (w / 2 + (durbar ? 3.65 : 1.75)))
-        if (Math.hypot(x, z) > 285) continue
-        if (
-          (durbar ? side === -1 || random() < 0.26 : random() < 0.26) &&
-          Math.hypot(
-            x - local([85.3168186, 27.7075063], origin)[0],
-            z - local([85.3168186, 27.7075063], origin)[1],
-          ) > 10
-        )
-          tree(b, x, z, (durbar ? 6 : 4) + random() * 3.5, random, durbar && random() < 0.44)
-        if (side === 1 && Math.floor(d / 10) % 3 === 1) {
-          const pt = at(d + 4, w / 2 + 0.6)
-          b.drum(pt.x, 0.1, pt.z, 0.13, 0.065, 7.7, '#4c5353', 6)
-          const arm = at(d + 4, w / 2 - 0.45)
-          b.box(arm.x, 7.75, arm.z, 0.13, 0.16, 2.2, '#4c5353', angle)
-          const light = at(d + 4, w / 2 - 1.4)
-          b.box(light.x, 7.72, light.z, 0.49, 0.28, 1, '#e3e1d4', angle)
-        }
-      }
+  for (const { kind, ring } of features) if (kind === 'garden') plants.garden(ring)
+  // Fill wooded slopes and courtyards only where the November Sentinel scene
+  // suggests vegetation. Keep the building, street and water exclusion mask.
+  const random = rng(476)
+  for (let ring = 1; ring < 40; ring++) {
+    for (let i = 0; i < 6 * ring; i++) {
+      const a = ((i + random()) * Math.PI) / (3 * ring)
+      const r = (ring + random()) * 8.5
+      const x = Math.sin(a) * r,
+        z = Math.cos(a) * r
+      if (!cover(x, z).green || replacesBuilding(x, z, origin)) continue
+      plants.tree(x, z, 6 + random() * 9)
     }
   }
-  return b.geometry()
+  buildings(b, features, origin, paths)
+  landmarks(b, origin)
+  return applyFacadeUV(b, b.geometry())
 }

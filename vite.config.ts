@@ -11,7 +11,14 @@ export default defineConfig({
       name: 'kathmandu-flow-distribution-notices',
       apply: 'build',
       generateBundle() {
-        for (const fileName of ['LICENSE', 'NOTICE.md', 'DATA_POLICY.md', 'docs/DATA_SOURCES.md']) {
+        for (const fileName of [
+          'LICENSE',
+          'NOTICE.md',
+          'DATA_POLICY.md',
+          'docs/DATA_SOURCES.md',
+          'docs/TERRAIN.md',
+          'docs/LANDMARKS.md',
+        ]) {
           this.emitFile({
             type: 'asset',
             fileName,

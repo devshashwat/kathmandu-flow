@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added shareable valley and landmark views, satellite colour, terrain, textured facades, temple and stupa models, a larger local vehicle mix and terrain-following movement.
+
 - Opened the site and Playground directly on Durbar Marg with one-tap closures, before and after views, street search, and a separate saved editor.
 - Added an interactive street scene with the clock tower, Rani Pokhari, animated vehicles, pedestrians and birds, plus a lightweight opening picture and a 2D fallback.
 

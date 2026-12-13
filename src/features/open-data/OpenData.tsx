@@ -93,6 +93,14 @@ export function OpenData() {
               floor counts or illustrative estimates. Moving vehicles show simulated traffic, with
               no live tracking.
             </p>
+            <p>
+              Terrain data courtesy of the U.S. Geological Survey via AWS Terrain Tiles. Contains
+              modified Copernicus Sentinel data (2025). The 3D view exaggerates distant mountains.
+              Trees, snow, building finishes and landmarks are illustrative.{' '}
+              <a href={import.meta.env.BASE_URL + 'docs/TERRAIN.md'}>Terrain sources</a>
+              {' · '}
+              <a href={import.meta.env.BASE_URL + 'docs/LANDMARKS.md'}>Landmark sources</a>
+            </p>
             <div className="dataset-links">
               <a href={`${import.meta.env.BASE_URL}data/city/index.json`} download="city.json">
                 3D tile index <Icon name="download" size={15} />

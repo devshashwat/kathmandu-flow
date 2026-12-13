@@ -8,6 +8,7 @@ import { mostAffectedRoads } from '../features/playground/changes'
 import { MapOverview } from '../map/MapOverview'
 import type { ContextData } from '../map/model'
 import type { createView } from './view'
+import { places, type Place } from './places'
 import './street.css'
 
 const stops = [
@@ -19,10 +20,25 @@ const stops = [
 ]
 const empty: EdgeAssignment[] = []
 const emptyRoads: Road[] = []
+const placeAliases: Record<string, string> = {
+  valley: 'काठमाडौं उपत्यका काठमाडौँ',
+  boudhanath: 'बौद्धनाथ बौद्ध बौध्द बौधा bouddha bauddha boudha stupa',
+  swayambhunath: 'स्वयम्भूनाथ स्वयम्भू monkey temple stupa',
+  'durbar-square': 'काठमाडौं दरबार क्षेत्र बसन्तपुर basantapur hanuman dhoka maju dega',
+  pashupatinath: 'पशुपतिनाथ पशुपति temple',
+  dharahara: 'धरहरा bhimsen tower',
+}
+
+function locationHash(roadId: string, place?: Place) {
+  return '#/playground?' + (place ? 'place=' + place.slug : 'road=' + encodeURIComponent(roadId))
+}
 
 function StreetScene({
   roads,
   focus,
+  place,
+  onPlaces,
+  revisit,
   edges,
   closed,
   onSelect,
@@ -30,6 +46,9 @@ function StreetScene({
 }: {
   roads: Road[]
   focus: Road
+  place?: Place
+  onPlaces: () => void
+  revisit: number
   edges: readonly EdgeAssignment[]
   closed?: string
   onSelect: (r: Road) => void
@@ -89,14 +108,19 @@ function StreetScene({
     }
   }, [roads])
   const initialized = status !== 'loading' && status !== 'fallback'
+  const target = place?.slug ?? focus.id
+  useEffect(() => {
+    setWalking(false)
+    view.current?.walk(false)
+  }, [target, revisit])
   useEffect(() => {
     if (!initialized) return
     let cancel = false
     view.current
-      ?.focus(focus)
+      ?.focus(focus, undefined, place)
       .then((s) => {
         if (!cancel && s) {
-          setDisplayed(focus.id)
+          setDisplayed(target)
           setStatus(s)
         }
       })
@@ -106,11 +130,11 @@ function StreetScene({
     return () => {
       cancel = true
     }
-  }, [focus, initialized])
+  }, [focus, initialized, place, target])
   useEffect(() => {
     if (initialized) view.current?.traffic({ edges, paused, closed })
   }, [edges, paused, closed, initialized])
-  const ready = displayed === focus.id && (status === 'ready' || status === 'partial')
+  const ready = displayed === target && (status === 'ready' || status === 'partial')
   return (
     <>
       <canvas
@@ -141,7 +165,7 @@ function StreetScene({
         <>
           {!ready && (
             <span role="status" className="scene-note">
-              Opening {focus.name}…
+              Opening {place?.name ?? focus.name}…
             </span>
           )}
           {status === 'partial' && <span className="scene-note">Some buildings unavailable</span>}
@@ -155,16 +179,21 @@ function StreetScene({
             {closed === focus.id ? ' · Closed' : ''}
           </div>
           {ready && (
-            <button
-              className="walk-switch"
-              onClick={() => {
-                view.current?.walk(!walking)
-                setWalking(!walking)
-              }}
-            >
-              <Icon name={walking ? 'map' : 'road'} />
-              {walking ? 'Map' : 'Walk'}
-            </button>
+            <div className="view-switch">
+              <button
+                onClick={() => {
+                  view.current?.walk(!walking)
+                  setWalking(!walking)
+                }}
+              >
+                <Icon name={walking ? 'map' : 'road'} />
+                {walking ? 'Map' : 'Walk'}
+              </button>
+              <button aria-haspopup="dialog" onClick={onPlaces}>
+                <Icon name="pin" />
+                Places
+              </button>
+            </div>
           )}
           {walking && ready && (
             <div className="walk-pad">
@@ -228,14 +257,15 @@ function StreetScene({
   )
 }
 
-export function Playground({ roadId }: { roadId: string | null }) {
+export function Playground({ roadId, place }: { roadId: string | null; place?: Place }) {
   const sim = useExperiment(false)
   const roads = sim.bundle?.roads ?? emptyRoads
-  const [selected, setSelected] = useState(roadId ?? stops[0])
+  const selected = place?.roadId ?? roadId ?? stops[0]
+  const [revisit, setRevisit] = useState(0)
   const road =
     roads.find((r) => r.id === selected) ?? roads.find((r) => r.id === stops[0]) ?? roads[0]
   const [paused, setPaused] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
-  const [panel, setPanel] = useState<'menu' | 'find' | 'results' | null>(null)
+  const [panel, setPanel] = useState<'menu' | 'find' | 'places' | 'results' | null>(null)
   const [query, setQuery] = useState('')
   const [copy, setCopy] = useState('')
   const dialog = useRef<HTMLDialogElement>(null)
@@ -266,6 +296,11 @@ export function Playground({ roadId }: { roadId: string | null }) {
             : integer.format(Math.abs(timeDelta)) + ' seconds') +
           (timeDelta > 0 ? ' longer.' : ' less time.')
   const q = query.trim().toLowerCase()
+  const destinations = places.filter(
+    (p) =>
+      panel === 'places' ||
+      (q && (p.name.toLowerCase().includes(q) || placeAliases[p.slug]?.includes(q))),
+  )
   const matches = q
     ? roads
         .filter((r) => [r.name, r.nameNe].some((text) => text?.toLowerCase().includes(q)))
@@ -278,8 +313,10 @@ export function Playground({ roadId }: { roadId: string | null }) {
       if (panel === 'find') search.current?.focus()
     } else dialog.current?.close()
   }, [panel])
-  function choose(r: Road) {
-    setSelected(r.id)
+  function choose(r: Road, destination?: Place) {
+    if (destination && closed) sim.undo()
+    if (destination === place && r.id === road.id) setRevisit((v) => v + 1)
+    window.location.hash = locationHash(r.id, destination)
     setCopy('')
     setPanel(null)
     setQuery('')
@@ -293,7 +330,7 @@ export function Playground({ roadId }: { roadId: string | null }) {
   }
   async function share() {
     const url = new URL(window.location.href)
-    url.hash = '/playground?road=' + encodeURIComponent(road.id)
+    url.hash = locationHash(road.id, place)
     try {
       await navigator.clipboard.writeText(url.href)
       setCopy('Link copied')
@@ -304,7 +341,7 @@ export function Playground({ roadId }: { roadId: string | null }) {
   const problem = sim.baselineRun.error || sim.experimentRun.error
   return (
     <main id="main-content" className="street-page" tabIndex={-1}>
-      {selected === stops[0] && (
+      {!place && selected === stops[0] && (
         <picture className="street-poster" aria-hidden="true">
           <source
             media="(max-aspect-ratio: 4/5)"
@@ -317,6 +354,9 @@ export function Playground({ roadId }: { roadId: string | null }) {
         <StreetScene
           roads={roads}
           focus={road}
+          place={place}
+          onPlaces={() => setPanel('places')}
+          revisit={revisit}
           edges={active?.edges ?? empty}
           closed={before ? undefined : closed?.id}
           paused={paused || !!panel}
@@ -412,11 +452,30 @@ export function Playground({ roadId }: { roadId: string | null }) {
             </div>
           ) : (
             <>
-              <div className="street-copy">
-                <h1>What if we closed {road.name}?</h1>
-                <p>Close this {distance(road.lengthMeters)} stretch to see where traffic goes.</p>
+              <div className={place ? 'street-copy place-copy' : 'street-copy'}>
+                {place ? (
+                  <>
+                    <h1>{place.name}</h1>
+                    <p>
+                      Try closing {distance(road.lengthMeters)} of {road.name}.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <h1>What if we closed {road.name}?</h1>
+                    <p>
+                      Close this {distance(road.lengthMeters)} stretch to see where traffic goes.
+                    </p>
+                  </>
+                )}
               </div>
-              <button className="do-it" onClick={() => void sim.runExample(road)}>
+              <button
+                className="do-it"
+                onClick={() => {
+                  if (place) choose(road)
+                  void sim.runExample(road)
+                }}
+              >
                 <Icon name="block" size={20} />
                 Close road
               </button>
@@ -442,38 +501,61 @@ export function Playground({ roadId }: { roadId: string | null }) {
         <div className="sheet-content">
           <header>
             <h2 id="sheet-heading">
-              {panel === 'find'
-                ? 'Find a road'
-                : panel === 'results'
-                  ? 'Traffic changes'
-                  : 'Kathmandu Flow'}
+              {panel === 'places'
+                ? 'Places'
+                : panel === 'find'
+                  ? 'Find a road'
+                  : panel === 'results'
+                    ? 'Traffic changes'
+                    : 'Kathmandu Flow'}
             </h2>
             <button aria-label="Close panel" onClick={() => setPanel(null)}>
               <Icon name="close" size={23} />
             </button>
           </header>
-          {panel === 'find' ? (
+          {panel === 'find' || panel === 'places' ? (
             <>
-              <input
-                ref={search}
-                aria-label="Road search"
-                placeholder="Search in English or नेपाली"
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
+              {panel === 'find' && (
+                <input
+                  ref={search}
+                  aria-label="Road search"
+                  placeholder="Road or place · सडक वा स्थान"
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+              )}
               <div className="sheet-list">
-                {!q && <p>Explore a neighborhood</p>}
-                {matches.map((r) => (
-                  <button key={r.id} onClick={() => choose(r)}>
-                    <Icon name="pin" />
-                    <span>
-                      {r.name} {r.nameNe && <small lang="ne">{r.nameNe}</small>}
-                    </span>
-                    <small>{distance(r.lengthMeters)}</small>
-                  </button>
-                ))}
-                {!matches.length && <p>No roads found. Try a shorter name.</p>}
+                {panel === 'find' && destinations.length > 0 && <p>Places</p>}
+                {destinations.map((p) => {
+                  const nearby = roads.find((r) => r.id === p.roadId)
+                  return (
+                    nearby && (
+                      <button
+                        key={p.slug}
+                        aria-current={p === place ? 'location' : undefined}
+                        onClick={() => choose(nearby, p)}
+                      >
+                        <Icon name={p.slug === 'valley' ? 'map' : 'pin'} />
+                        <span>{p.name}</span>
+                        <Icon name={p === place ? 'check' : 'chevron'} />
+                      </button>
+                    )
+                  )
+                })}
+                {panel === 'find' && !q && <p>Explore a neighborhood</p>}
+                {panel === 'find' && destinations.length > 0 && matches.length > 0 && <p>Roads</p>}
+                {panel === 'find' &&
+                  matches.map((r) => (
+                    <button key={r.id} onClick={() => choose(r)}>
+                      <Icon name="pin" />
+                      <span>
+                        {r.name} {r.nameNe && <small lang="ne">{r.nameNe}</small>}
+                      </span>
+                      <small>{distance(r.lengthMeters)}</small>
+                    </button>
+                  ))}
+                {!matches.length && !destinations.length && <p>No matches. Try a shorter name.</p>}
               </div>
             </>
           ) : panel === 'results' && baseline && result ? (
@@ -505,19 +587,19 @@ export function Playground({ roadId }: { roadId: string | null }) {
           ) : (
             <>
               <p>
-                Drag with one finger to move. Double-tap to zoom in. Use two fingers to pinch, twist
-                or slide up and down to tilt. Tap Walk and push the joystick to move. Drag the
-                street to look around. Tap Map to return. Tap a mapped road or use search, then
-                choose Close road. Reopen it to try another.
+                Tap Places to visit a landmark. Drag with one finger to move. Double-tap to zoom in.
+                Use two fingers to pinch, twist or slide up and down to tilt. Tap Walk and push the
+                joystick to move. Drag the street to look around. Tap Map to return. Tap a mapped
+                road or use search, then choose Close road. Reopen it to try another.
               </p>
               <div className="sheet-list">
                 <button disabled={!road} onClick={share}>
                   <Icon name="link" />
-                  {copy === 'Link copied' ? copy : 'Copy street link'}
+                  {copy === 'Link copied' ? copy : place ? 'Copy place link' : 'Copy street link'}
                 </button>
                 {copy.startsWith('http') && (
                   <input
-                    aria-label="Street link"
+                    aria-label={place ? 'Place link' : 'Street link'}
                     readOnly
                     value={copy}
                     onFocus={(e) => e.target.select()}

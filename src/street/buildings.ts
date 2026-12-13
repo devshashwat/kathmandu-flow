@@ -1,49 +1,302 @@
 import { Batch, local, rng, type Point, type XYZ } from './geometry'
+import { facadeUV, plaster, roofUV, shopColors } from './facades'
+import { replacesBuilding } from './landmarks'
 import type { Footprint } from './district'
+import type { Street } from './landscape'
 
-const plaster = [
-  '#be7560',
-  '#f2deba',
-  '#dfb1a1',
-  '#efe8d8',
-  '#b3cecd',
-  '#e5c188',
-  '#cb9574',
-  '#e4d2bd',
-  '#eab9a5',
-  '#bd7864',
-]
 const roofs = ['#b5a79a', '#bbb3a9', '#bfada1', '#aab5b1', '#889eac', '#c49782']
-const glass = ['#485866', '#504649', '#324251', '#45565a', '#627782']
-const shops = ['#c34e36', '#33587c', '#00837f', '#d68e42', '#8a3439', '#476885']
 const tower = [85.3168186, 27.7075063],
   shrine = [85.31531, 27.70781]
-export function buildings(b: Batch, features: Footprint[], origin: Point) {
+
+// Sample road centrelines into small bins once per district. Shop signs, awnings
+// and entries should face real streets instead of appearing on all four walls.
+function streetFronts(features: Footprint[], paths: Street[]) {
+  const bins = new Map<number, XYZ[]>()
+  function segment([x, z]: Point, [u, v]: Point, radius: number) {
+    if (
+      Math.min(x, u) > 240 ||
+      Math.max(x, u) < -240 ||
+      Math.min(z, v) > 240 ||
+      Math.max(z, v) < -240
+    )
+      return
+    const n = Math.ceil(Math.hypot(u - x, v - z) / 4)
+    for (let j = 0; j < n; j++) {
+      const px = x + ((u - x) * j) / n,
+        pz = z + ((v - z) * j) / n
+      const k = Math.floor(px / 24) * 1000 + Math.floor(pz / 24)
+      let list = bins.get(k)
+      if (!list) bins.set(k, (list = []))
+      list.push([px, radius, pz])
+    }
+  }
+  for (const { kind, ring } of features)
+    if (kind === 'local' || kind === 'lane')
+      for (let i = 1; i < ring.length; i++) segment(ring[i - 1], ring[i], 2)
+  for (const path of paths) for (const s of path.segments) segment(s.a, s.b, path.width / 2)
+  return (x: number, z: number, dx: number, dz: number) => {
+    const key = Math.floor(x / 24) * 1000 + Math.floor(z / 24)
+    for (let i = -1; i <= 1; i++)
+      for (let j = -1; j <= 1; j++) {
+        const list = bins.get(key + i * 1000 + j)
+        if (!list) continue
+        for (const [u, r, v] of list) {
+          const d = (u - x) * dx + (v - z) * dz
+          if (d > 0 && d < r + 7 && Math.abs((v - z) * dx - (u - x) * dz) < Math.max(2.6, d * 0.62))
+            return true
+        }
+      }
+    return false
+  }
+}
+
+type At = (d: number, y: number, o: number) => XYZ
+
+function balcony(
+  b: Batch,
+  at: At,
+  l: number,
+  angle: number,
+  y: number,
+  frame: string,
+  detail: boolean,
+) {
+  const iron = '#383c40'
+  const w = Math.min(8, l - 0.48),
+    left = (l - w) * 0.5,
+    right = left + w
+  b.box(...at(l / 2, y, 0.51), w, 0.18, 1.08, frame, angle)
+  for (const height of [0.48, 0.92]) {
+    b.quad(
+      at(left, y + height, 1),
+      at(right, y + height, 1),
+      at(right, y + height + 0.06, 1),
+      at(left, y + height + 0.06, 1),
+      iron,
+    )
+  }
+  for (let i = 0, n = Math.ceil(w / (detail ? 0.54 : 1.5)); i <= n; i++) {
+    const d = left + (i * w) / n
+    b.quad(
+      at(d - 0.025, y, 1),
+      at(d + 0.025, y, 1),
+      at(d + 0.025, y + 0.95, 1),
+      at(d - 0.025, y + 0.95, 1),
+      iron,
+    )
+  }
+  for (const d of [left, right]) {
+    b.quad(at(d, y + 0.92, 0), at(d, y + 0.92, 1), at(d, y + 0.98, 1), at(d, y + 0.98, 0), iron)
+  }
+}
+
+function rooftop(
+  b: Batch,
+  x: number,
+  z: number,
+  angle: number,
+  h: number,
+  frame: string,
+  tint: string,
+  clearance: number,
+  seed: number,
+  detail: boolean,
+) {
+  const random = rng(seed)
+  const co = Math.cos(angle),
+    si = Math.sin(angle)
+  const at: At = (d, y, o) => [x + d * co - o * si, h + y, z + d * si + o * co]
+  const room = clearance > 2.45 && random() < 0.71
+  const tank = room ? 2.52 : 0
+  if (room) {
+    b.box(...at(0, 1.18, 0), 3.32, 2.36, 2.88, tint, angle)
+    b.box(...at(0, 2.44, 0), 3.61, 0.16, 3.18, frame, angle)
+    b.quad(
+      at(-0.4, 0.03, 1.45),
+      at(0.46, 0.03, 1.45),
+      at(0.46, 2.02, 1.45),
+      at(-0.4, 2.02, 1.45),
+      '#4a413a',
+    )
+  }
+  const plastic = random() < 0.84 ? '#2d3235' : '#4783a0'
+  // Ribbed polyethylene water storage, with a small neck above the domed top.
+  if (!detail) {
+    b.drum(x, h + tank, z, 0.72, 0.69, 1.34, plastic, 7)
+  } else {
+    const n = 9
+    const tankPoint = (i: number, dy: number, r = 0.72): XYZ => [
+      x + r * Math.cos((2 * Math.PI * i) / n),
+      h + tank + dy,
+      z + r * Math.sin((2 * Math.PI * i) / n),
+    ]
+    for (let i = 0; i < n; i++) {
+      b.quad(
+        tankPoint(i, 0),
+        tankPoint(i, 1.19),
+        tankPoint(i + 1, 1.19),
+        tankPoint(i + 1, 0),
+        plastic,
+      )
+      b.quad(
+        tankPoint(i, 1.19),
+        tankPoint(i, 1.38, 0.4),
+        tankPoint(i + 1, 1.38, 0.4),
+        tankPoint(i + 1, 1.19),
+        plastic,
+      )
+      for (const y of [0.16, 0.6, 1.03])
+        b.quad(
+          tankPoint(i, y, 0.74),
+          tankPoint(i, y + 0.06, 0.74),
+          tankPoint(i + 1, y + 0.06, 0.74),
+          tankPoint(i + 1, y, 0.74),
+          '#444847',
+        )
+    }
+    b.drum(x, h + tank + 1.38, z, 0.4, 0.4, 0.1, '#1c2225', 9)
+  }
+  if (clearance > 3.9 && random() < 0.57) {
+    b.quad(
+      at(-3.4, 0.14, 1.37),
+      at(-1.98, 0.14, 1.37),
+      at(-1.98, 0.98, -1.37),
+      at(-3.4, 0.98, -1.37),
+      'white',
+    )
+    facadeUV(b, 61)
+    b.box(...at(-2.69, 0.51, -1.2), 1.36, 0.96, 0.08, '#787977', angle)
+  }
+  if (detail && clearance > 3.5 && random() < 0.5) {
+    for (const x of [-1.7, 1.7]) b.box(...at(x, 0.84, 2.56), 0.06, 1.68, 0.06, '#54453d', angle)
+    b.box(...at(0, 1.64, 2.56), 3.4, 0.03, 0.03, '#393936', angle)
+    const laundry = ['#a73832', '#e8dac5', '#eeab52', '#61818e', '#ebd7bf']
+    for (let i = 0; i < 5; i++) {
+      const d = i * 0.62 - 1.51,
+        dy = 0.6 + random() * 0.49
+      b.quad(
+        at(d, dy, 2.68),
+        at(d + 0.54, dy, 2.68),
+        at(d + 0.54, 1.64, 2.56),
+        at(d, 1.64, 2.56),
+        laundry[i],
+      )
+    }
+  }
+}
+
+function hipRoof(
+  b: Batch,
+  x: number,
+  z: number,
+  h: number,
+  angle: number,
+  width: number,
+  depth: number,
+  tile: number,
+) {
+  const co = Math.cos(angle),
+    si = Math.sin(angle)
+  const at: At = (d, y, o) => [x + d * co - o * si, h + y, z + d * si + o * co]
+  const u = width / 2 + 0.55,
+    v = depth / 2 + 0.5
+  const ridge = Math.max(0.12, u - v * 0.7),
+    rise = Math.min(2.9, v * 0.57)
+  for (const side of [-1, 1]) {
+    const a = at(-u, 0, v * side),
+      e = at(u, 0, v * side),
+      c = at(ridge * side, rise, 0)
+    b.quad(a, e, at(ridge, rise, 0), at(-ridge, rise, 0), 'white')
+    facadeUV(b, tile)
+    b.quad(at(u * side, 0, -v), at(u * side, 0, v), c, c, 'white')
+    facadeUV(b, tile)
+    b.box(...at(0, -0.07, v * side), 2 * u, 0.2, 0.15, '#573326', angle)
+    b.box(...at(u * side, -0.07, 0), 0.15, 0.2, 2 * v, '#573326', angle)
+  }
+  b.box(...at(0, rise, 0), ridge * 2 + 0.38, 0.19, 0.21, '#743429', angle)
+}
+
+export function buildings(b: Batch, features: Footprint[], origin: Point, paths: Street[] = []) {
   const [tx, tz] = local(tower, origin),
     [sx, sz] = local(shrine, origin)
+  const [ax, az] = local([85.3078, 27.7056], origin)
+  const [mx, mz] = local([85.3172, 27.7114], origin)
+  const [thx, thz] = local([85.3112, 27.7149], origin)
+  const [px, pz] = local([85.325, 27.6735], origin)
+  // Match the tile decoder's Web Mercator scale. A house keeps its finishes
+  // when the camera crosses the threshold for regenerating the district.
+  const east = ((origin[0] * 32768) / 360) * 1083.5
+  const south = (-Math.asinh(Math.tan((origin[1] * Math.PI) / 180)) / Math.PI) * 16384 * 1077.4
+  const facesStreet = streetFronts(features, paths)
   for (const { kind, ring, h: height, paint } of features) {
     if (kind !== 'building' || ring.length < 4) continue
     const n = ring.length - 1
     let x = 0,
       z = 0,
-      area = 0
+      area = 0,
+      long = 0,
+      angle = 0
     for (let i = 0; i < n; i++) {
       x += ring[i][0] / n
       z += ring[i][1] / n
       area += ring[i][0] * ring[i + 1][1] - ring[i + 1][0] * ring[i][1]
+      const dx = ring[i + 1][0] - ring[i][0],
+        dz = ring[i + 1][1] - ring[i][1],
+        len = Math.hypot(dx, dz)
+      if (len > long) {
+        long = len
+        angle = Math.atan2(dz, dx)
+      }
     }
-    if (Math.abs(area) < 19 || Math.hypot(x - tx, z - tz) < 6 || Math.hypot(x - sx, z - sz) < 9)
+    if (
+      Math.abs(area) < 19 ||
+      Math.hypot(x - tx, z - tz) < 6 ||
+      Math.hypot(x - sx, z - sz) < 9 ||
+      replacesBuilding(x, z, origin)
+    )
       continue
-    const random = rng(Math.round(x * 30) * 199 + Math.round(z * 30)),
+    const seed =
+      Math.imul(Math.round((east + x) * 10), 73856093) ^
+      Math.imul(Math.round((south + z) * 10), 19349663) ^
+      paint
+    const random = rng(seed),
       dist = Math.hypot(x, z)
     const campus = Math.hypot(x - tx - 19, z - tz) < 22
+    const old = Math.hypot((x - ax) * 0.8, z - az) < 486 || Math.hypot(x - px, z - pz) < 470
+    const main = Math.hypot((x - mx) * 3, z - mz) < 368
+    const market = old || main || Math.hypot(x - thx, z - thz) < 385
     const h = campus ? 11 : height
-    const tint = campus ? '#f6ecd5' : plaster[paint]
-    const floors = Math.max(1, Math.round(h / 3.25))
-    const frame = paint % 3 === 0 ? '#ead9bb' : '#f8efdc'
-    const pane = glass[paint % 5],
-      awning = shops[Math.floor(random() * shops.length)]
-    b.polygon(ring, h, roofs[Math.floor(random() * roofs.length)])
+    const brick = !campus && random() < (old ? 0.69 : market ? 0.28 : 0.19)
+    const glass = !brick && h >= 9 && random() < (main ? 0.63 : market ? 0.21 : 0.084)
+    const style = campus ? 5 : brick ? 0 : glass ? 4 : 1 + Math.floor(random() * 3)
+    const tint = plaster[style],
+      frame = brick ? '#593428' : glass ? '#6c797c' : '#f1e3ca'
+    const floors = Math.max(1, Math.round(h / 3.25)),
+      storey = h / floors
+    const deck = !brick && !glass && !campus && random() < 0.73
+    const commercial = !campus && h > 5 && random() < (market ? 0.71 : 0.43)
+    const variant = Math.floor(random() * 6)
+    const side = area > 0 ? 1 : -1
+    const depth = Math.abs(area) / (2 * long)
+    const pitched =
+      dist < 225 &&
+      n === 4 &&
+      h <= 16 &&
+      long < 25 &&
+      depth > 3 &&
+      random() < (brick ? 0.62 : 0.08) &&
+      ring.every(
+        ([u, v]) =>
+          Math.abs(Math.abs((u - x) * Math.cos(angle) + (v - z) * Math.sin(angle)) - long / 2) <
+            0.35 &&
+          Math.abs(Math.abs((v - z) * Math.cos(angle) - (u - x) * Math.sin(angle)) - depth / 2) <
+            0.35,
+      )
+    const roof = Math.floor(random() * roofs.length)
+    b.polygon(ring, h, dist < 190 ? 'white' : roofs[roof])
+    if (dist < 190) roofUV(b, ring.length, roof === 4 && !pitched ? 60 : 57 + (roof % 2), angle)
+    if (pitched) hipRoof(b, x, z, h, angle, long, depth, roof % 2 ? 59 : 63)
+    let clearance = Infinity
     for (let i = 0; i < n; i++) {
       const [u, v] = ring[i],
         [a, c] = ring[i + 1]
@@ -51,12 +304,9 @@ export function buildings(b: Batch, features: Footprint[], origin: Point) {
       if (l < 0.1) continue
       const cos = (a - u) / l,
         sin = (c - v) / l
-      const side = area > 0 ? 1 : -1
-      const at = (d: number, y: number, o: number): XYZ => [
-        u + cos * d + side * sin * o,
-        y,
-        v + sin * d - side * cos * o,
-      ]
+      // A positive margin to every wall also excludes concave courtyards.
+      clearance = Math.min(clearance, side * ((u - x) * sin - (v - z) * cos))
+      const at: At = (d, y, o) => [u + cos * d + side * sin * o, y, v + sin * d - side * cos * o]
       function panel(
         start: number,
         end: number,
@@ -67,72 +317,72 @@ export function buildings(b: Batch, features: Footprint[], origin: Point) {
       ) {
         b.quad(at(start, bottom, o), at(end, bottom, o), at(end, top, o), at(start, top, o), col)
       }
-      panel(0, l, 0, h, 0, tint)
-      if (dist > 205 || l < 1.5) continue
-      panel(0, l, h - 0.33, h + 0.45, 0.04, frame)
-      const bays = Math.max(1, Math.floor(l / 2.9)),
+      if (!pitched && dist < 178) {
+        panel(0, l, h, h + 0.46, 0, frame)
+        if (dist < 100) b.strip(ring[i], ring[i + 1], 0.24, h + 0.46, frame)
+      }
+      // Back walls outside the camera's roaming radius remain occluded.
+      const backFacing = side * (u * sin - v * cos) > 142
+      if (dist > 213 || l < 1.6 || backFacing) {
+        panel(0, l, 0, h, 0, tint)
+        continue
+      }
+      const front = facesStreet((u + a) / 2, (v + c) / 2, side * sin, -side * cos)
+      const roadShop = front && commercial && l > 2.1
+      const bays = Math.max(1, Math.round(l / (glass ? 4.1 : 3.3))),
         step = l / bays
+      const angle = Math.atan2(sin, cos)
+      const detail = dist < 83
+      const wall = rng(seed + i * 14761)
       for (let j = 0; j < floors; j++) {
-        const y = (h * j) / floors
-        if (dist < 150 || campus) panel(0, l, y + 0.02, y + 0.24, 0.06, frame)
+        const y = j * storey
         for (let k = 0; k < bays; k++) {
-          const mid = step * (k + 0.5),
-            w = Math.min(1.2, step * 0.29)
-          if (j === 0 && h > 6 && !campus && dist < 140 && paint % 3 !== 0) {
-            panel(
-              mid - step * 0.46,
-              mid + step * 0.46,
-              0.12,
-              2.38,
-              0.12,
-              k % 3 === 0 ? '#736e67' : '#383c3d',
+          const left = k * step,
+            right = left + step
+          const blank = !front && wall() < 0.24
+          const entrance = j === 0 && front && k === Math.floor(bays / 2)
+          const shop = roadShop && j === 0 && (bays < 3 || !entrance)
+          const cell = shop
+            ? 48 + Math.floor(wall() * 8)
+            : style * 8 +
+              (entrance ? 7 : blank ? 6 : wall() < 0.75 ? variant : Math.floor(wall() * 6))
+          panel(left, right, y, y + storey, 0, 'white')
+          facadeUV(b, cell, side > 0)
+          if (shop && dist < 122 && cell !== 53 && wall() < 0.67) {
+            const high = storey * 0.73
+            b.quad(
+              at(left, high, 0),
+              at(right, high, 0),
+              at(right, high - 0.23, 0.92),
+              at(left, high - 0.23, 0.92),
+              shopColors[cell - 48],
             )
-            panel(mid - step * 0.5, mid + step * 0.5, 2.32, 2.96, 0.14, awning)
-            if (dist < 95) {
-              for (let m = 0; m < 5; m++)
-                panel(
-                  mid - w * 0.84 + m * 0.36,
-                  mid - w * 0.62 + m * 0.36,
-                  2.57,
-                  2.76,
-                  0.17,
-                  '#f2d6ae',
-                )
-              b.quad(
-                at(mid - step * 0.5, 2.38, 0.1),
-                at(mid + step * 0.5, 2.38, 0.1),
-                at(mid + step * 0.5, 2.15, 0.88),
-                at(mid - step * 0.5, 2.15, 0.88),
-                awning,
-              )
-            }
-          } else {
-            if (dist < 120) panel(mid - w - 0.11, mid + w + 0.11, y + 0.76, y + 2.58, 0.09, frame)
-            panel(mid - w, mid + w, y + 0.87, y + 2.48, 0.13, pane)
-            if (dist < 140) {
-              panel(mid - 0.045, mid + 0.045, y + 0.87, y + 2.48, 0.155, frame)
-              panel(mid - w, mid + w, y + 2.35, y + 2.48, 0.16, '#2f3437')
-            }
+            if (cell === 51 || cell === 48) facadeUV(b, 62)
+            panel(left, right, high - 0.36, high - 0.23, 0.92, shopColors[cell - 48])
+          }
+          if (detail && front && j > 0 && !blank && !glass) {
+            const half = Math.min(step * 0.405, 1.425),
+              mid = left + step * 0.5,
+              projection = brick ? 0.58 : 0.34,
+              top = y + storey * 0.85
+            b.quad(
+              at(mid - half, top, 0),
+              at(mid + half, top, 0),
+              at(mid + half, top, projection),
+              at(mid - half, top, projection),
+              frame,
+            )
+            panel(mid - half, mid + half, top - 0.12, top, projection, frame)
           }
         }
-        if (dist < 135 && l > 5 && j > 0 && paint % 3 === 1) {
-          const pt = at(l / 2, y, 0.44)
-          b.box(pt[0], y, pt[2], l, 0.21, 1.15, frame, Math.atan2(sin, cos))
-          panel(0, l, y, y + 0.6, 1, '#6d7776')
-          panel(0, l, y + 0.83, y + 0.92, 1, '#383634')
-        }
+        if (dist < 125 && front && j > 0 && l > 4 && deck)
+          balcony(b, at, l, angle, y, frame, detail)
+        if (campus && front)
+          b.box(...at(0, y + storey / 2, 0.19), 0.47, storey, 0.39, '#fff9e4', angle)
       }
     }
-    if (dist < 180 && Math.abs(area) > 93 && h >= 6 && random() > 0.24) {
-      const offset = (random() - 0.5) * 3
-      x += offset
-      z -= offset
-      b.box(x, h + 1.2, z, 3.4, 2.4, 3.3, tint)
-      b.box(x, h + 2.44, z, 3.65, 0.18, 3.6, frame)
-      b.drum(x, h + 2.5, z, 0.79, 0.79, 1.27, random() > 0.24 ? '#31393c' : '#547f9f', 8)
-      b.drum(x, h + 3.77, z, 0.79, 0.44, 0.22, '#42494a', 8)
-      if (random() < 0.53) b.box(x - 2.4, h + 0.34, z, 1.32, 0.13, 2.7, '#45596c')
-    }
+    if (!pitched && !campus && dist < 174 && h > 5 && clearance > 1.22 && random() < 0.79)
+      rooftop(b, x, z, angle, h, frame, tint, clearance, seed, dist < 76)
   }
   if (Math.hypot(tx, tz) < 440) clockTower(b, tx, tz)
   if (Math.hypot(sx, sz) < 440) temple(b, sx, sz)

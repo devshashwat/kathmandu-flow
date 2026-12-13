@@ -15,6 +15,8 @@ An original road tag and a road-class default can coexist on a segment. A tagged
 
 ## Sources and licensing
 
+The terrain grid uses public-domain USGS elevation data. The two colour layers contain modified Copernicus Sentinel data (2025) under the [Copernicus data terms](https://dataspace.copernicus.eu/terms-and-conditions). See [terrain provenance](docs/TERRAIN.md) for checksums and coverage.
+
 The application code and authored synthetic demand volumes use MIT. The bundled OpenStreetMap extracts, derived map and network data, and OSM-derived demand anchor identifiers and locations use the Open Database License 1.0. Map views credit OpenStreetMap contributors and link to the copyright page. The extract can be downloaded from the public data files. A separate synthetic demand catalog keeps model inputs explicit. Municipal and JICA reports are cited as references. Copying their tables, maps, recordings, or PDFs into the repository requires a compatible license or written permission. [OpenStreetMap copyright](https://www.openstreetmap.org/copyright)
 
 Prepare map data offline from a permitted extract. Use the current municipality relation and compare its scope with the official ward directory. Include exterior segments only for local continuity and gateway representation. Keep source identification, timestamps, query or extraction rules, schema, checksums, coordinate systems, and generation instructions with each bundle. [Source registry](docs/DATA_SOURCES.md)

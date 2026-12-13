@@ -1,72 +1,76 @@
-import { DoubleSide, Group, InstancedMesh, MeshLambertMaterial, Object3D } from 'three'
+import {
+  DataTexture,
+  DoubleSide,
+  DynamicDrawUsage,
+  Group,
+  InstancedMesh,
+  LinearFilter,
+  MeshBasicMaterial,
+  MeshLambertMaterial,
+  Object3D,
+  PlaneGeometry,
+} from 'three'
 import { Batch, rng } from './geometry'
+import { chooseVehicle, fleet } from './fleet'
 import type { Street } from './landscape'
 import type { EdgeAssignment } from '../core/types'
 
-function vehicle(color: string, bus = false, bike = false) {
+// Soft contact shadows use a single draw call, including on phones. They can move
+// independently of the cached scene without recomputing the city's shadow map.
+function contactShadows(capacity: number) {
+  const size = 32
+  const pixels = new Uint8Array(size * size * 4)
+  for (let i = 0; i < size * size; ++i) {
+    const x = (((i % size) + 0.5) / size) * 2 - 1
+    const z = ((Math.floor(i / size) + 0.5) / size) * 2 - 1
+    const falloff = Math.max(0, 1 - x ** 4 - z ** 4)
+    pixels[4 * i + 3] = 148 * falloff ** 2
+  }
+  const map = new DataTexture(pixels, size, size)
+  map.magFilter = LinearFilter
+  map.needsUpdate = true
+  const material = new MeshBasicMaterial({ map, transparent: true, depthWrite: false })
+  return new InstancedMesh(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), material, capacity)
+}
+
+function pedestrian(color: string, style: number) {
   const b = new Batch()
-  if (bike) {
-    b.box(0, 0.54, 0, 1.8, 0.64, 0.56, '#282935')
-    b.box(0, 0.99, 0, 0.62, 0.72, 0.65, color)
-    b.drum(0.12, 1.31, 0, 0.26, 0.23, 0.42, '#2e3441', 6)
+  const hair = '#2d2423'
+  const skin = ['#ab7250', '#955837', '#c98d61', '#af6c48'][style]
+  b.drum(0, style % 2 ? 0.81 : 0.61, 0, 0.208, 0.182, style % 2 ? 0.6 : 0.8, color, 7)
+  b.drum(0, 1.39, 0, 0.078, 0.08, 0.14, skin, 6)
+  b.drum(0.025, 1.47, 0, 0.098, 0.132, 0.186, skin, 7)
+  b.drum(0.01, 1.63, 0, 0.144, 0.096, 0.09, hair, 7)
+  for (const side of [-1, 1]) b.box(0.134, 1.578, side * 0.049, 0.021, 0.014, 0.03, hair)
+  b.box(-0.078, 1.586, 0, 0.099, 0.16, 0.196, hair)
+  if (style % 2) {
+    b.box(-0.18, 1.162, 0, 0.172, 0.392, 0.28, '#4a3831')
+    b.box(-0.265, 1.093, 0, 0.058, 0.161, 0.241, '#705546')
   } else {
-    const l = bus ? 8.8 : 3.92,
-      w = bus ? 2.46 : 1.78,
-      h = bus ? 1.45 : 0.85
-    b.box(0, h / 2 + 0.24, 0, l, h, w, color)
-    b.box(bus ? 0 : -0.2, h + 0.58, 0, bus ? l - 0.07 : 2.7, bus ? 1.11 : 0.64, w - 0.16, '#293642')
-    b.box(
-      bus ? 0 : -0.25,
-      bus ? 2.66 : 1.76,
-      0,
-      bus ? l : 2.02,
-      0.16,
-      w - 0.11,
-      bus ? '#f4f3df' : color,
-    )
-    if (bus) {
-      for (let i = -3; i <= 3; i++) b.box(i, 2.1, 0, 0.12, 1, w, '#ece5d1')
-      b.box(0, 1.39, 0, l + 0.03, 0.29, w + 0.04, '#f5dec6')
-      b.box(-1, 2.81, 0, 2, 0.17, 1.6, '#bebdbc')
-    }
-    for (const side of [-1, 1]) {
-      b.box(l * 0.5, 0.74, side * (w / 2 - 0.3), 0.06, 0.24, 0.39, '#fff0c3')
-      b.box(-l * 0.5, 0.73, side * (w / 2 - 0.27), 0.07, 0.26, 0.38, '#cf2813')
-      for (const axle of [-1, 1])
-        b.box(
-          axle * l * 0.33,
-          0.44,
-          side * w * 0.46,
-          bus ? 1.02 : 0.75,
-          bus ? 0.94 : 0.68,
-          0.27,
-          '#282425',
-        )
-    }
+    b.drum(0, 1.338, 0, 0.201, 0.151, 0.096, '#b2393c', 7)
+    b.box(-0.18, 1.13, 0.045, 0.074, 0.416, 0.128, '#b2393c')
   }
   return b.geometry()
 }
-const palette = [
-  '#f8f5e3',
-  '#b83422',
-  '#eff0eb',
-  '#597897',
-  '#e1be4f',
-  '#444e59',
-  '#d2d8d9',
-  '#419073',
-  '#31789a',
-  '#cf653c',
-]
-export function movingScene(paths: Street[], edges: readonly EdgeAssignment[], closed?: string) {
+
+const maxPeoplePerStyle = 180
+const maxVehiclesPerStyle = 240
+
+export function movingScene(
+  paths: Street[],
+  edges: readonly EdgeAssignment[],
+  closed?: string,
+  ground: (x: number, z: number) => number = () => 0,
+) {
   const group = new Group()
   const byId = new Map(edges.map((e) => [e.id, e]))
 
   const body = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide })
   const dummy = new Object3D()
-  const vehicles = palette.map(
-    (color, i) => new InstancedMesh(vehicle(color, i === 7 || i === 8, i === 9), body, 240),
-  )
+  const vehicles = fleet().map((geometry) => {
+    geometry.computeBoundingBox()
+    return new InstancedMesh(geometry, body, maxVehiclesPerStyle)
+  })
   const birds = [-1, 1].map((sign) => {
     const b = new Batch()
     b.quad(
@@ -83,20 +87,41 @@ export function movingScene(paths: Street[], edges: readonly EdgeAssignment[], c
       [-0.29, 0, 1.08 * sign],
       '#262732',
     )
-    b.box(0, 0, 0, 0.72, 0.13, 0.16, '#333338')
+    if (sign < 0) {
+      b.box(0, 0, 0, 0.61, 0.117, 0.143, '#333338')
+      b.box(0.284, 0.046, 0, 0.143, 0.135, 0.133, '#423e3b')
+      b.quad([-0.22, 0, -0.055], [-0.5, 0, -0.161], [-0.5, 0, 0.161], [-0.22, 0, 0.055], '#262732')
+    }
     return new InstancedMesh(b.geometry(), body, 9)
   })
   group.add(...vehicles, ...birds)
   const walkers = []
-  const people = ['#cb5736', '#354361', '#efb441', '#487f74'].map((color) => {
-    const b = new Batch()
-    b.box(0, 0.47, 0, 0.26, 0.82, 0.41, '#323443')
-    b.box(0, 1.14, 0, 0.4, 0.69, 0.55, color)
-    b.drum(0, 1.48, 0, 0.19, 0.21, 0.28, '#a7714c', 6)
-    b.drum(0, 1.76, 0, 0.22, 0.17, 0.13, '#382b28', 6)
-    return new InstancedMesh(b.geometry(), body, 180)
-  })
-  group.add(...people)
+  const people = ['#b9364e', '#354361', '#efaf45', '#487f74'].map(
+    (color, i) => new InstancedMesh(pedestrian(color, i), body, maxPeoplePerStyle),
+  )
+  // Each pair of limbs shares the same pivot geometry across all outfits.
+  const capacity = maxPeoplePerStyle * people.length
+  const leg = new Batch()
+  leg.box(0, -0.393, 0, 0.139, 0.782, 0.143, '#373746')
+  leg.box(0.041, -0.787, 0, 0.229, 0.108, 0.151, '#27252a')
+  const legs = new InstancedMesh(leg.geometry(), body, capacity * 2)
+  const arm = new Batch()
+  arm.box(0, -0.15, 0, 0.12, 0.376, 0.126, '#3c3e48')
+  arm.box(0.03, -0.454, 0, 0.101, 0.296, 0.102, '#b67a52')
+  const arms = new InstancedMesh(arm.geometry(), body, capacity * 2)
+  const shadow = contactShadows(capacity + vehicles.length * maxVehiclesPerStyle)
+  const actors = [...vehicles, ...people, legs, arms, shadow]
+  group.add(...people, legs, arms, shadow)
+  for (const actor of [...actors, ...birds]) {
+    actor.frustumCulled = false
+    actor.instanceMatrix.setUsage(DynamicDrawUsage)
+  }
+  function shade(length: number, width: number) {
+    dummy.scale.set(length, 1, width)
+    dummy.updateMatrix()
+    shadow.setMatrixAt(shadow.count++, dummy.matrix)
+    dummy.scale.setScalar(1)
+  }
   const lanes = []
   for (const s of paths) {
     const pedestrians = rng((s.road.osmWayId ?? 731) * 29)
@@ -126,14 +151,12 @@ export function movingScene(paths: Street[], edges: readonly EdgeAssignment[], c
         )
         const gap = s.length / amount
         const cars = Array.from({ length: amount }, (_, j) => {
-          const kind = random()
-          const model =
-            kind < 0.115 && gap >= 14 && lane === 0
-              ? 7 + Math.floor(random() * 2)
-              : kind < 0.33
-                ? 9
-                : Math.floor(random() * 7)
-          return { model, shift: (j + random() * 0.22) * gap }
+          const model = chooseVehicle(random, gap, lane)
+          const box = vehicles[model].geometry.boundingBox!
+          // Leave a wider choice of position inside the lane for motorcycles.
+          const room = Math.max(0, s.width / s.laneCount - (box.max.z - box.min.z))
+          const bias = (random() - 0.5) * room * (room > 3 ? 0.42 : 0.19)
+          return { model, bias, shift: (j + random() * 0.22) * gap }
         })
         lanes.push({
           s,
@@ -149,35 +172,68 @@ export function movingScene(paths: Street[], edges: readonly EdgeAssignment[], c
   const traffic = lanes,
     sidewalk = walkers
   function update(time: number) {
-    people.forEach((m) => (m.count = 0))
+    for (const actor of actors) actor.count = 0
     for (const { s, model, start, speed, offset } of sidewalk) {
       const p = s.at((((start + time * speed) % s.length) + s.length) % s.length, offset)
       const mesh = people[model]
-      if (mesh.count >= 180 || Math.hypot(p.x, p.z) > 175) continue
-      dummy.position.set(p.x, 0.1 + Math.sin(time * 9 + start) * 0.045, p.z)
-      dummy.rotation.set(0, -p.angle, 0)
+      if (mesh.count >= maxPeoplePerStyle || p.x ** 2 + p.z ** 2 > 175 ** 2) continue
+      const stride = Math.sin((time * Math.abs(speed) + start) * 4.48)
+      const y = ground(p.x, p.z) + 0.205
+      const yaw = -p.angle + (speed < 0 ? Math.PI : 0)
+      dummy.position.set(p.x, y + 0.015, p.z)
+      dummy.rotation.set(0, yaw, 0, 'YXZ')
+      shade(1.24, 0.94)
+      // Hips rise at mid-stance and dip as the leading heel hits the ground.
+      const hip = y + 0.844 - 0.044 * stride ** 2
+      dummy.position.y = hip - 0.844
       dummy.updateMatrix()
       mesh.setMatrixAt(mesh.count++, dummy.matrix)
+      for (const side of [-1, 1]) {
+        const dx = Math.sin(yaw) * side
+        const dz = Math.cos(yaw) * side
+        dummy.position.set(p.x + 0.088 * dx, hip, p.z + 0.088 * dz)
+        dummy.rotation.z = stride * side * 0.375
+        dummy.updateMatrix()
+        legs.setMatrixAt(legs.count++, dummy.matrix)
+        dummy.position.set(p.x + 0.213 * dx, hip + 0.48, p.z + 0.213 * dz)
+        dummy.rotation.z = -stride * side * 0.324
+        dummy.updateMatrix()
+        arms.setMatrixAt(arms.count++, dummy.matrix)
+      }
     }
-    for (const mesh of people) {
-      mesh.frustumCulled = false
-      mesh.instanceMatrix.needsUpdate = true
-    }
-    vehicles.forEach((m) => (m.count = 0))
     for (const { s, cars, offset, reverse, speed, start } of traffic)
       for (const car of cars) {
         const d = (time * speed + start + car.shift) % s.length
-        const p = s.at(reverse ? s.length - d : d, offset)
+        const distance = reverse ? s.length - d : d
         const model = vehicles[car.model]
-        if (model.count >= 240 || Math.hypot(p.x, p.z) > 370) continue
-        dummy.position.set(p.x, 0.13, p.z)
-        dummy.rotation.set(0, -p.angle + (reverse ? Math.PI : 0), 0)
+        if (model.count >= maxVehiclesPerStyle) continue
+        // Follow a short chord so that the lane offset and steering interpolate
+        // across polyline corners rather than jumping to the next segment.
+        const head = s.at(distance + 1.6)
+        const tail = s.at(distance - 1.6)
+        const a = Math.atan2(head.z - tail.z, head.x - tail.x)
+        const lateral = offset + car.bias
+        const x = (head.x + tail.x) * 0.5 - Math.sin(a) * lateral
+        const z = (head.z + tail.z) * 0.5 + Math.cos(a) * lateral
+        if (x * x + z * z > 370 ** 2) continue
+        const yaw = -a + (reverse ? Math.PI : 0)
+        const dx = Math.cos(yaw)
+        const dz = -Math.sin(yaw)
+        const pitch = Math.atan2(ground(x + dx, z + dz) - ground(x - dx, z - dz), 2)
+        const roll = Math.atan2(ground(x + dz, z - dx) - ground(x - dz, z + dx), 2)
+        dummy.position.set(x, ground(x, z) + 0.115, z)
+        dummy.rotation.set(roll, yaw, pitch, 'YXZ')
         dummy.updateMatrix()
         model.setMatrixAt(model.count++, dummy.matrix)
+        const box = model.geometry.boundingBox!
+        shade((box.max.x - box.min.x) * 1.4, (box.max.z - box.min.z) * 1.55)
       }
-    for (const m of vehicles) {
+    for (const m of actors) {
+      if (!m.count) continue
+      // Upload only the active portion of the reusable buffer.
+      m.instanceMatrix.clearUpdateRanges()
+      m.instanceMatrix.addUpdateRange(0, m.count * 16)
       m.instanceMatrix.needsUpdate = true
-      m.frustumCulled = false
     }
     birds.forEach((wing, k) => {
       for (let i = 0; i < wing.count; i++) {
@@ -185,7 +241,7 @@ export function movingScene(paths: Street[], edges: readonly EdgeAssignment[], c
         const r = 55 + 10 * Math.sin(i * 9.2)
         dummy.position.set(
           Math.cos(a) * r,
-          31 + Math.sin(a * 3 + i) * 3 + i * 0.57,
+          ground(0, 0) + 31 + Math.sin(a * 3 + i) * 3 + i * 0.57,
           Math.sin(a) * r - 28,
         )
         dummy.rotation.set(
@@ -198,17 +254,18 @@ export function movingScene(paths: Street[], edges: readonly EdgeAssignment[], c
         wing.setMatrixAt(i, dummy.matrix)
       }
       wing.instanceMatrix.needsUpdate = true
-      wing.frustumCulled = false
     })
   }
   return {
     group,
     update,
     dispose() {
-      for (const mesh of [...vehicles, ...birds, ...people]) {
+      for (const mesh of [...actors, ...birds]) {
         mesh.geometry.dispose()
         mesh.dispose()
       }
+      shadow.material.map?.dispose()
+      shadow.material.dispose()
       body.dispose()
     },
   }
@@ -225,6 +282,10 @@ export function closure(path: Street) {
     }
     b.box(x, 0.27, z, 0.91, 0.33, path.width, '#c4361c', angle)
   }
-  for (const { a, b: end } of path.segments) b.strip(a, end, path.width - 0.4, 0.18, '#a5442e')
+  for (let d = 0; d < path.length; d += 6) {
+    const a = path.at(d),
+      end = path.at(Math.min(d + 6, path.length))
+    b.strip([a.x, a.z], [end.x, end.z], path.width - 0.4, 0.18, '#a5442e')
+  }
   return b.geometry()
 }

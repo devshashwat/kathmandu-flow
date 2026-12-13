@@ -12,7 +12,7 @@ export interface Footprint {
 }
 const cache = new Map<string, Promise<VectorTile>>()
 let context: Promise<FeatureCollection> | undefined
-async function tile(x: number, y: number) {
+export async function tile(x: number, y: number) {
   const url = import.meta.env.BASE_URL + 'data/city/15/' + x + '/' + y + '.pbf'
   let load = cache.get(url)
   if (!load) {
@@ -26,7 +26,7 @@ async function tile(x: number, y: number) {
         throw e
       })
     cache.set(url, load)
-    if (cache.size > 16) cache.delete(cache.keys().next().value!)
+    if (cache.size > 32) cache.delete(cache.keys().next().value!)
   }
   return load
 }
