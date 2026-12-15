@@ -64,3 +64,13 @@ tools/data/.venv/bin/python tools/data/scripts/prepare_sights.py /path/to/nepal.
 ```
 
 SHA-256 `a76f438a59c9d71ceb1ffb04d1e6f855ac694c14a858bde1de6674049e5471bd`
+
+## Kathmandu Stories
+
+The 2026-12-15 UTC story catalog in `src/street/stories.ts` was hand-authored using the same 2026-12-07 Geofabrik snapshot (© OpenStreetMap contributors, ODbL 1.0). Each stop contains a longitude and latitude, meeting offset in metres east and south, bearing in radians, approach distance in metres and fictional dialogue. Coordinates come from the following records.
+
+- Café nodes and nearby approach ways, in story order, are Snowman 2166606917 / 58473054, Himalayan Java 2166597514 / 24684286, Roadhouse 4400954924 / 133051041, French Bakery 3316989679 / 301924810 and Kar.ma Coffee 5948298807 / 753805287. The businesses may have changed since mapping. [Roadhouse Thamel](https://www.roadhousenepal.com/restaurants/thamel) describes the mosaic and wooden décor. See also [Himalayan Java](https://himalayanjava.com/). Storefronts and meeting spots are illustrative. No business photos or logos are distributed.
+- Delivery segments use the project network, with OSM ways 133051043, 224839048, 171603744, 215506635, 1420153231 and 120430420. These are short game approaches. Directions, kerbs and paving are approximate and unsuitable for navigation.
+- Walk locations use the existing [landmark catalog](LANDMARKS.md). Participants, clothing, transactions and conversations are fictional. No reviews are transmitted.
+
+Story catalog SHA-256 `06f6168f8bccc40508096c4448bfc5e4ea8deee6593af12c87a1851c37f83819`. The original illustrated selection artwork, generated for the project on 2026-12-15 with OpenAI image generation, is in `public/street/stories.png` (SHA-256 `189bc214d47a0722e83c26cd5c2038731790e6c76d7d78c26712377923bf16d3`). Character geometry is procedural.
