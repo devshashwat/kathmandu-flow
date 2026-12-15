@@ -1,3 +1,4 @@
+import sights from './sights.json'
 import { Batch, local, type Point, type XYZ } from './geometry'
 
 // Horizontal dimensions in metres. Site records below use the footprint centres
@@ -390,7 +391,83 @@ function dharahara(b: Batch, x: number, z: number, close: boolean) {
 }
 
 type Site = { center: Point; radius: number; model: Model }
+
+function palace(b: Batch, x: number, z: number, close: boolean) {
+  const a = 0.21,
+    p = frame(x, z, a)
+  const box = (u: number, y: number, v: number, w: number, h: number, d: number, c: string) =>
+    b.box(...p(u, y, v), w, h, d, c, a)
+  const stone = '#f6e8d3',
+    ivory = '#fff8eb',
+    dark = '#433937'
+  box(0, 7, 0, 37, 14, 29, stone)
+  for (const y of [1, 7.5, 13.9, 14.5, 15.6]) box(0, y, 0, 38.4, 0.38, 30.4, ivory)
+  for (const side of [-1, 1]) {
+    for (let i = -4; i <= 4; i++) {
+      for (const y of [4, 10.4]) {
+        box(side * 18.55, y, i * 3, 0.18, 4.1, 1.72, dark)
+        box(side * 18.7, y, i * 3, 0.17, 4.3, 0.13, ivory)
+        box(side * 18.7, y - 2.14, i * 3, 0.35, 0.3, 2.35, ivory)
+      }
+      box(i * 4, 9.4, side * 14.6, 1.6, 4, 0.23, dark)
+    }
+  }
+  for (let i = 0; i < 9; i++) box(-22 - i * 0.42, 1 - i * 0.12, 0, 1, 0.24, 18, stone)
+  for (let i = -3; i <= 3; i++) {
+    const [u, , v] = p(-21.6, 0, i * 2.65)
+    b.drum(u, 1, v, 0.52, 0.4, 12.6, ivory, 12)
+    for (const y of [1.1, 1.7, 12.9, 13.4]) box(-21.6, y, i * 2.65, 1.36, 0.38, 1.36, stone)
+  }
+  for (const y of [13.8, 14.3, 16]) box(-20.35, y, 0, 5.3, 0.48, 19.7, ivory)
+  if (close) for (let i = -18; i <= 18; i++) box(-22.7, 15, i * 0.5, 0.24, 1.8, 0.24, stone)
+}
+function smallSite(kind: string, w: number): Model {
+  return (b, x, z) => {
+    const r = w * 0.46
+    b.box(x, 0.22, z, w, 0.5, w, '#ad6850')
+    if (kind === 'statue') {
+      b.box(x, 1.2, z, 1, 2, 1, '#67564d')
+      b.drum(x, 2.2, z, 0.42, 0.28, 1.2, '#344339', 8)
+      b.drum(x, 3.4, z, 0.23, 0.2, 0.4, '#485c49', 8)
+    } else if (kind === 'stupa' || kind === 'buddhist') {
+      b.drum(x, 0.48, z, r, r * 0.84, r * 0.55, white, 12)
+      b.drum(x, 0.48 + r * 0.55, z, r * 0.84, r * 0.32, r * 0.45, white, 12)
+      b.box(x, 0.48 + r * 1.16, z, r * 0.53, r * 0.35, r * 0.53, brass)
+      b.drum(x, 0.48 + r * 1.33, z, r * 0.33, 0.035, r * 1.06, gold, 8)
+    } else {
+      b.box(x, 0.48 + r * 0.55, z, r * 1.03, r * 1.1, r * 1.03, '#a44c30')
+      b.box(x, 0.48 + r * 0.43, z + r * 0.53, r * 0.49, r * 0.87, 0.1, timber)
+      for (let i = 0; i < 2; i++) {
+        const span = r * (1.47 - 0.52 * i),
+          y = 0.48 + r * (1.1 + 0.52 * i)
+        b.drum(x, y, z, span, span * 0.31, r * 0.55, '#99422a', 4, Math.PI / 4)
+        b.drum(x, y - 0.09, z, span, span, 0.11, timber, 4, Math.PI / 4)
+      }
+      b.drum(x, 0.48 + r * 2.1, z, r * 0.18, 0.015, r * 0.48, gold, 8)
+    }
+  }
+}
+
 const sites: Site[] = [
+  { center: [85.30633, 27.704257], radius: 3.5, model: smallSite('shrine', 4) },
+  {
+    center: [85.3066962, 27.704578],
+    radius: 4.5,
+    model: (b, x, z) => {
+      for (const side of [-1, 1]) b.box(x + side * 1.95, 2.5, z, 0.56, 5, 0.56, timber)
+      b.box(x, 5, z, 5.3, 0.54, 0.76, timber)
+      b.drum(x, 1.9, z, 1.39, 1.03, 0.46, brass, 16)
+      b.drum(x, 2.36, z, 1.03, 0.76, 1.65, '#685338', 16)
+      b.drum(x, 4, z, 0.38, 0.14, 0.8, brass, 12)
+    },
+  },
+
+  { center: [85.3067955, 27.7040503], radius: 21, model: palace },
+  { center: [85.3064918, 27.7044129], radius: 8, model: pagoda(0.21, 14, 2, 10, 5) },
+  { center: [85.3074257, 27.7049812], radius: 6, model: pagoda(0.23, 10, 2, 7, 4) },
+  { center: [85.3055938, 27.7038342], radius: 4, model: pagoda(0.2, 6, 1, 4, 3) },
+  { center: [85.3057089, 27.7040972], radius: 5, model: pagoda(0.2, 8, 2, 4, 3) },
+
   { center: [85.3619719, 27.7214802], radius: 46, model: stupa(true) }, // Boudhanath
   { center: [85.290391, 27.7149311], radius: 13, model: stupa(false) }, // Swayambhunath
   { center: [85.2905803, 27.7149855], radius: 4, model: shikhara }, // Pratappur
@@ -407,8 +484,23 @@ const sites: Site[] = [
   { center: [85.3062745, 27.7039584], radius: 5, model: pagoda(0.26, 12, 3, 5, 3) }, // Trailokya Mohan
 ]
 
+const cache = new WeakMap<Point, Site[]>()
+function nearby(origin: Point) {
+  const existing = cache.get(origin)
+  if (existing) return existing
+  const list = sites.filter((s) => Math.hypot(...local(s.center, origin)) < 780)
+  for (const [lon, lat, kind, w] of sights as [number, number, string, number, string][]) {
+    const center: Point = [lon, lat]
+    if (Math.hypot(...local(center, origin)) > 720) continue
+    if (list.some((s) => Math.hypot(...local(center, s.center)) < s.radius + w / 2)) continue
+    if (Math.hypot(...local(center, [85.31531, 27.70781])) < 15) continue
+    list.push({ center, radius: w * 0.57, model: smallSite(kind, w) })
+  }
+  cache.set(origin, list)
+  return list
+}
 export function replacesBuilding(x: number, z: number, origin: Point): boolean {
-  for (const { center, radius } of sites) {
+  for (const { center, radius } of nearby(origin)) {
     const dx = (center[0] - origin[0]) * 98625 - x
     if (Math.abs(dx) > radius) continue
     const dz = (origin[1] - center[1]) * 110810 - z
@@ -418,7 +510,24 @@ export function replacesBuilding(x: number, z: number, origin: Point): boolean {
 }
 
 export function landmarks(b: Batch, origin: Point) {
-  for (const { center, model } of sites) {
+  const [u, v] = local([85.30643, 27.70423], origin)
+  if (Math.hypot(u, v) < 280) {
+    const p = frame(u, v, 0.21)
+    const colors = ['#a2583b', '#af6041', '#b4664a', '#b87055', '#9e5036']
+    for (let i = -36; i < 25; i++)
+      for (let j = -35; j < 31; j++) {
+        const a = i * 1.3 + (j % 2) * 0.65,
+          c = j * 1.35
+        b.quad(
+          p(a, 0.065, c),
+          p(a, 0.065, c + 1.35),
+          p(a + 1.3, 0.065, c + 1.35),
+          p(a + 1.3, 0.065, c),
+          colors[Math.abs(i * 23 + j * 17 + i * j) % 5],
+        )
+      }
+  }
+  for (const { center, model } of nearby(origin)) {
     const [x, z] = local(center, origin)
     if (Math.abs(x) > 490 || Math.abs(z) > 490) continue
     model(b, x, z, Math.hypot(x, z) < 185)

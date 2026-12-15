@@ -1,59 +1,17 @@
-# Kathmandu Flow
+# Kathmandu Quest
 
-**[Open the traffic playground](https://devshashwat.github.io/kathmandu-flow/#/playground)** · [Try the Braess lesson](https://devshashwat.github.io/kathmandu-flow/#/learn) · [Explore the data](https://devshashwat.github.io/kathmandu-flow/#/open-data)
+[Play Kathmandu Quest](https://devshashwat.github.io/kathmandu-flow/#/playground)
 
-**Understand the traffic. Redesign the city.**
+Explore seven stops, photograph the detail in each clue and collect a set of postcards. Each card keeps your best score. Find the detail on your first try for three stars, retry for two, or use Hint for one. Open Album to revisit a stop, download a photo or play again after completing the set. Progress stays in your browser.
 
-Kathmandu Flow is a browser-first traffic playground for Kathmandu Metropolitan City. Explore mapped streets, close or reopen a road as a hypothetical change, and compare how two assignment models redistribute synthetic demand. The Learn view uses the same solver to explain Braess’s paradox.
+Drag to explore, pinch to zoom, or use the rotation and zoom controls. Tap Walk for street level, push the joystick to move and drag to look around. Map returns to the aerial view. The game requires WebGL 2. A first visit downloads the city data and may take longer on older devices.
 
-[![Open the Kathmandu Flow traffic playground](docs/screenshots/playground.png)](https://devshashwat.github.io/kathmandu-flow/#/playground)
+![Boudhanath in the game](docs/screenshots/quest.png)
 
-## Try your first closure
+## Development
 
-1. Open the [Playground](https://devshashwat.github.io/kathmandu-flow/#/playground). It starts on a stretch of Durbar Marg near Ghanta Ghar and Rani Pokhari.
-2. Tap **Close road**. The red stretch closes and traffic shifts to other routes. Tap the street named in the result to see it.
-3. Tap **Show before** and **Show closure** to compare the same view. **Details** explains how average travel time and street flows changed. Tap **Reopen road** to start over.
+Use Node 24, run `npm ci` then `npm run dev`. Run `npm run check` for formatting, lint, TypeScript, tests and a production build. The static game is in `dist`. Run `npm run test:e2e` for the game and historical regression tests. The archived simulator runs only in development in archive mode. Production opens the game at the existing GitHub Pages address.
 
-Tap **Places** to visit [Kathmandu Valley](https://devshashwat.github.io/kathmandu-flow/#/playground?place=valley), Boudhanath, Swayambhunath, Kathmandu Durbar Square, Pashupatinath or Dharahara. The menu can copy a link to that view. Closing a road from a place brings the nearby road into focus.
+## Geography
 
-Drag with one finger to move the map. Double-tap to zoom in. Pinch or twist with two fingers to zoom or rotate. Slide both fingers vertically to tilt. Tap **Walk**, push the joystick to move and drag the street to look around. Tap **Map** to return. Tap another mapped road or use the magnifying glass to find it in English or Nepali. The pause button stops the moving traffic and birds. The animation starts paused if your device prefers reduced motion. On devices without WebGL, use the overview or search.
-
-## Save or share
-
-Open the menu and select **Copy street link** to share the current location. Quick closures reset on reload. To keep a scenario or close multiple streets, select **Advanced editor**. Choose **Close road** and **Run simulation** there. The editor saves changes in this browser. Use **Scenario actions** to import or export a scenario. **City map** opens the network overview.
-
-The model uses synthetic trips. The moving vehicles illustrate directional flows and travel times. The buildings use OpenStreetMap outlines with estimated heights and illustrative details. See [data sources and photo references](docs/DATA_SOURCES.md).
-
-## Run locally
-
-Use the Node version in [`.node-version`](.node-version). The browser runs the model and saves the active scenario locally. The app serves its own map geometry and fonts, with no account, API key, or external tile service.
-
-```sh
-npm ci
-npm run dev
-```
-
-Open the address printed by Vite and follow the steps above.
-
-```sh
-npm run check
-npm run preview
-```
-
-`npm run check` covers formatting, lint, types, unit tests, and the static build. To run browser checks, point `KATHMANDU_CHROMIUM_PATH` at an installed Chromium-compatible executable or use an installed Playwright Chromium. The browser suites are `npm run test:e2e`, `npm run test:a11y`, and `npm run test:visual`. CI uses the runner’s installed browser. [Playwright browser docs](https://playwright.dev/docs/browsers)
-
-## Data and model
-
-- **Illustrated** buildings and landmarks use [mapped locations and photo references](docs/LANDMARKS.md). The [terrain](docs/TERRAIN.md) combines USGS elevation with modified Copernicus Sentinel data (2025). Distant peaks use exaggerated relief. Individual buildings, vegetation, vehicle models and pedestrian access are approximate.
-- **Mapped** streets and the approximate municipal outline come from a December 7, 2026 OpenStreetMap snapshot. The experiment graph covers 1,318 selected road segments and limited boundary connections. Find coverage, dates, checksums and attribution in [Data Sources](docs/DATA_SOURCES.md).
-- **Estimated** speed and capacity assumptions supply gaps in mapping and make congestion costs computable. See the road inspector and **Open Data** for the assumptions that apply to a particular run.
-- **Synthetic** origin–destination demand and the Braess teaching fixture make experiments reproducible. The bundled demand represents a constructed study hour.
-- **Hypothetical** closures apply only to a local experiment. Each comparison reports disconnected demand alongside travel time and solver convergence.
-
-User equilibrium routes demand toward individually cheapest paths as links become congested. System optimum uses marginal link costs to account for the delays an additional traveler imposes. Both models use static demand and link costs. The current scope has no turn-restriction enforcement, calibrated trip counts, queue spillback, or signal control. See [Math](MATH.md), [Architecture](ARCHITECTURE.md), and the [Roadmap](ROADMAP.md).
-
-## Contribute and reuse
-
-See [Contributing](CONTRIBUTING.md) for development workflow, math changes, and data issues. Code uses the [MIT License](LICENSE). Source data and fonts have separate terms in the [Data Policy](DATA_POLICY.md) and [Notices](NOTICE.md).
-
-GitHub Pages serves the static build from the root of the `gh-pages` branch. The source lives on `main`. The app has no recurring service requirement. [GitHub Pages limits](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits) · [GitHub Actions billing and usage](https://docs.github.com/en/actions/concepts/billing-and-usage)
+The scene combines OpenStreetMap footprints, USGS terrain and modified Copernicus Sentinel data (2025). It is an illustrated interpretation. Building heights and finishes, temple geometry, mountain scale and walking routes are approximate. See [data sources](docs/DATA_SOURCES.md), [landmarks](docs/LANDMARKS.md), [terrain](docs/TERRAIN.md) and [third-party notices](NOTICE.md).

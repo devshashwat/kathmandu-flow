@@ -14,6 +14,7 @@ function smooth(t: number) {
 export function relief(origin: Point, elevation: Elevation) {
   const reference = elevation(...origin)
   const pads: [Point, number, number, number][] = [
+    [[85.30685, 27.70425], 130, 102, 0],
     [[85.3153, 27.7078], 115, 120, 0],
     [[85.3619719, 27.7214802], 39, 39, 0],
     [[85.290391, 27.7149311], 28, 28, 0],

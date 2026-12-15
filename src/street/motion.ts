@@ -10,7 +10,7 @@ import {
   Object3D,
   PlaneGeometry,
 } from 'three'
-import { Batch, rng } from './geometry'
+import { Batch, rng, local, type Point } from './geometry'
 import { chooseVehicle, fleet } from './fleet'
 import type { Street } from './landscape'
 import type { EdgeAssignment } from '../core/types'
@@ -61,13 +61,14 @@ export function movingScene(
   edges: readonly EdgeAssignment[],
   closed?: string,
   ground: (x: number, z: number) => number = () => 0,
+  origin?: Point,
 ) {
   const group = new Group()
   const byId = new Map(edges.map((e) => [e.id, e]))
 
   const body = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide })
   const dummy = new Object3D()
-  const vehicles = fleet().map((geometry) => {
+  const vehicles = (import.meta.env.DEV && edges.length ? fleet() : []).map((geometry) => {
     geometry.computeBoundingBox()
     return new InstancedMesh(geometry, body, maxVehiclesPerStyle)
   })
@@ -135,7 +136,7 @@ export function movingScene(
         speed: direction * (1 + pedestrians() * 0.6),
       })
     }
-    if (s.road.id === closed) continue
+    if (!vehicles.length || s.road.id === closed) continue
     for (const [index, id] of s.road.flowEdgeIds.entries()) {
       const e = byId.get(id)
       if (!e?.travelTimeSeconds || e.closed || e.flowPcuPerHour < 1) continue
@@ -168,6 +169,49 @@ export function movingScene(
         })
       }
     }
+  }
+  // Clockwise kora around Boudhanath, plus foot traffic through Basantapur.
+  if (origin) {
+    const random = rng(903)
+    const [x, z] = local([85.3619719, 27.7214802], origin)
+    const [u, v] = local([85.30639, 27.70423], origin)
+    if (Math.hypot(x, z) < 200)
+      for (let i = 0; i < 92; i++) {
+        const r = 50.7 + random() * 2.8
+        const length = Math.PI * 2 * r
+        walkers.push({
+          s: {
+            length,
+            at: (d: number) => ({
+              x: x + Math.cos(d / r) * r,
+              z: z + Math.sin(d / r) * r,
+              angle: d / r + Math.PI / 2,
+            }),
+          },
+          model: i % 4,
+          start: random() * length,
+          offset: 0,
+          speed: 0.72 + random() * 0.66,
+        })
+      }
+    if (Math.hypot(u, v) < 200)
+      for (let i = 0; i < 34; i++) {
+        const offset = 2 + random() * 6
+        walkers.push({
+          s: {
+            length: 58,
+            at: (d: number) => ({
+              x: u + offset + Math.sin(d * 0.13),
+              z: v + Math.abs(d - 29) - 10,
+              angle: d < 29 ? -Math.PI / 2 : Math.PI / 2,
+            }),
+          },
+          model: i % 4,
+          start: random() * 58,
+          offset: 0,
+          speed: 0.7 + random() * 0.65,
+        })
+      }
   }
   const traffic = lanes,
     sidewalk = walkers

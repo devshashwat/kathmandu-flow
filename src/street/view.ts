@@ -35,6 +35,7 @@ export function createView(
   pin: HTMLElement,
   roads: readonly Road[],
   select: (r: Road) => void,
+  hunt?: { spot: [number, number, number]; capture: (photo: string) => void; miss: () => void },
 ) {
   const renderer = new WebGLRenderer({
     canvas,
@@ -239,11 +240,14 @@ export function createView(
       valley.render(renderer, camera)
       renderer.render(city, camera)
       renderer.setRenderTarget(null)
-      const pos = new Vector3(anchor[0], ground(...anchor), anchor[1]).project(camera)
+      const pos = subject()
       pin.style.left = (1 + pos.x) * 50 + '%'
       pin.style.top = (1 - pos.y) * 50 + '%'
       pin.hidden =
-        walking || !!place || Math.abs(pos.z) > 1 || Math.abs(pos.x) > 0.9 || Math.abs(pos.y) > 0.85
+        (!hunt && (walking || !!place)) ||
+        Math.abs(pos.z) > 1 ||
+        Math.abs(pos.x) > 0.9 ||
+        Math.abs(pos.y) > 0.85
       dirty = false
     }
     animation?.update(elapsed)
@@ -270,7 +274,7 @@ export function createView(
   function traffic(next: TrafficState, force = false) {
     if (force || state.edges !== next.edges || state.closed !== next.closed) {
       removeMotion()
-      animation = movingScene(paths, next.edges, next.closed, ground)
+      animation = movingScene(paths, next.edges, next.closed, ground, origin)
       moving.add(animation.group)
       const blocked = paths.find((p) => p.road.id === next.closed)
       if (blocked) {
@@ -282,6 +286,8 @@ export function createView(
     wake()
   }
   async function focus(road: Road, center?: Point, destination?: Place) {
+    clearTimeout(tap)
+    tap = undefined
     const token = ++serial
     loading = true
     const home = destination?.location ?? roadCenter(road)
@@ -322,7 +328,32 @@ export function createView(
     render(performance.now())
     return data.partial ? 'partial' : 'ready'
   }
+  function subject() {
+    const u = anchor[0] + (hunt?.spot[0] ?? 0),
+      v = anchor[1] + (hunt?.spot[2] ?? 0)
+    return new Vector3(u, ground(u, v) + (hunt?.spot[1] ?? 0), v).project(camera)
+  }
+  function snap() {
+    if (!hunt || loading || disposed || !terrain) return
+    const p = subject()
+    if (Math.abs(p.z) > 1 || Math.abs(p.x) > 0.96 || Math.abs(p.y) > 0.92) return hunt.miss()
+    cancelAnimationFrame(request)
+    render(performance.now())
+    const copy = document.createElement('canvas')
+    const ratio = Math.min(1, 900 / Math.max(canvas.width, canvas.height))
+    copy.width = canvas.width * ratio
+    copy.height = canvas.height * ratio
+    copy.getContext('2d')!.drawImage(canvas, 0, 0, copy.width, copy.height)
+    hunt.capture(copy.toDataURL('image/jpeg', 0.84))
+  }
   function hit(x: number, y: number) {
+    if (hunt) {
+      const p = subject()
+      const radius = Math.max(33, Math.min(78, (height * 5) / range()))
+      if (Math.hypot(((p.x + 1) * width) / 2 - x, ((1 - p.y) * height) / 2 - y) <= radius)
+        return snap()
+      return hunt.miss()
+    }
     const project = ([u, v]: Point): Point => {
       const p = new Vector3(u, ground(u, v) + 0.1, v).project(camera)
       if (Math.abs(p.z) > 1) return [NaN, NaN]
@@ -395,7 +426,7 @@ export function createView(
       dirty = true
       wake()
     }
-    if (points.size || walking || moved >= 7 || e.type !== 'pointerup') return
+    if (points.size || (walking && !hunt) || moved >= 7 || e.type !== 'pointerup') return
     const u = e.offsetX,
       v = e.offsetY
     if (tap && Math.hypot(u - last[0], v - last[1]) < 38) {
@@ -427,6 +458,7 @@ export function createView(
   document.addEventListener('visibilitychange', wake, options)
   return {
     focus,
+    snap,
     walk,
     drive,
     traffic,

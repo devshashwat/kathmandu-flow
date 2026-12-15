@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Released Kathmandu Quest, a seven-stop photo hunt with scoring, local postcards and a pedestrian city scene.
+
 - Added shareable valley and landmark views, satellite colour, terrain, textured facades, temple and stupa models, a larger local vehicle mix and terrain-following movement.
 
 - Opened the site and Playground directly on Durbar Marg with one-tap closures, before and after views, street search, and a separate saved editor.

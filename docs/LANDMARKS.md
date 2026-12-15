@@ -26,3 +26,7 @@ These photographs informed the model shapes and palettes. Their source pages cre
 - Kathmandu Durbar Square [Maju Dega](https://commons.wikimedia.org/wiki/File:Kathmandu_Durbar_Square%2C_Maju_Dega_2%2C_Nepal.jpg), [temples](https://commons.wikimedia.org/wiki/File:Kathmandu-Durbar_Square-06-Mahavishnu-Kuh-Vishnu-Pratapamalla-Jagannath-2007-gje.jpg) and [palace eaves](https://commons.wikimedia.org/wiki/File:Basantapurpalace.JPG)
 
 Heights, materials and decorative details are visual estimates. The smaller temples reuse a parametric Newar pagoda design. The models do not establish a structure's current condition, exact dimensions or pedestrian access.
+
+## Durbar Square in Kathmandu Quest
+
+The square uses OpenStreetMap ways 247501389 (Gaddi Baithak), 183563646 (Taleju Bell), 185882281 (Shiva Parvati), 169429525 (Kageshwor), 196809346, 196809462 and 908861401. The palace, courtyard, bell and shrines are approximate reconstructions. Visual references include [Gaddi Baithak](https://commons.wikimedia.org/wiki/File:Gaddi_Baithak_after_restoration.jpg), [Basantapur Palace](https://commons.wikimedia.org/wiki/File:Basantapurpalace.JPG) and [Maju Dega](https://commons.wikimedia.org/wiki/File:Maju_Dega_2012.JPG). No reference photos are bundled.

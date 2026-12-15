@@ -1,0 +1,173 @@
+.quest {
+  background: linear-gradient(#94bfd8, #f3dfba);
+  --cream: #fffaf0;
+}
+.quest .street-brand span {
+  color: #bd401e;
+}
+.quest .tally,
+.quest .clue button,
+.quest .go {
+  background: #a93918;
+  color: white;
+  padding: 0 17px;
+  border-radius: 24px;
+}
+.quest .tally:hover,
+.quest .clue button:hover,
+.quest .go:hover {
+  background: #88260c;
+}
+.quest footer {
+  position: absolute;
+  bottom: max(7px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(94%, 500px);
+  text-align: center;
+  font-size: 11px;
+  color: white;
+  text-shadow: 0 1px 4px #111;
+  pointer-events: none;
+}
+.quest footer a {
+  pointer-events: auto;
+  color: white;
+  background: #1a221ecc;
+  border-radius: 5px;
+  padding: 2px 5px;
+}
+.quest .clue {
+  background: var(--cream);
+  color: #212421;
+  text-shadow: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  padding: 16px 18px;
+  gap: 10px;
+  border-radius: 19px;
+  box-shadow: var(--float);
+  margin-bottom: 9px;
+  pointer-events: auto;
+}
+.quest h1,
+.quest h2 {
+  font-size: clamp(18px, 3vw, 24px);
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+  margin: 5px 0;
+}
+.quest small:not(.walk-pad small) {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #963414;
+  font-weight: bold;
+}
+.quest .clue p {
+  font-size: 13px;
+  margin: 6px 0 0;
+  color: #54564d;
+}
+.quest .spot {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+.spot[data-show='false'] {
+  display: none;
+}
+.quest .spot button {
+  border: 3px solid white;
+  box-shadow:
+    0 0 0 6px #ffb62799,
+    0 0 28px gold;
+  background: #cf471cbb;
+  border-radius: 50%;
+  font-size: 32px;
+  color: white;
+}
+.book {
+  width: min(94%, 415px);
+  max-height: 91dvh;
+  margin: auto;
+  padding: 25px;
+  background: var(--cream);
+  border: none;
+  border-radius: 20px;
+  color: #232521;
+}
+.book::backdrop {
+  background: #10212699;
+}
+.book h2 {
+  font-size: 30px;
+}
+.book img {
+  width: 100%;
+  max-height: 43dvh;
+  object-fit: contain;
+  border-radius: 6px;
+  background: #e7dfcf;
+}
+.book p {
+  font-size: 15px;
+  margin: 12px 0;
+}
+.book .dismiss {
+  position: absolute;
+  right: 6px;
+  top: 4px;
+  font-size: 26px;
+}
+.book .go {
+  width: 100%;
+}
+.book a {
+  display: block;
+  margin-top: 14px;
+  text-align: center;
+  color: #923917;
+}
+.quest .book .row {
+  justify-content: flex-start;
+  width: 100%;
+  border-top: 1px solid #ddd4c6;
+  border-radius: 0;
+  min-height: 51px;
+}
+.book .row img,
+.book .row span {
+  width: 40px;
+  height: 40px;
+  object-fit: cover;
+  display: grid;
+  place-items: center;
+}
+.book b {
+  margin-left: auto;
+  color: #a93918;
+}
+@media (max-height: 540px) {
+  .quest footer {
+    width: min(55%, 440px);
+  }
+  .quest .clue {
+    padding: 8px 12px;
+  }
+  .quest .clue p {
+    display: none;
+  }
+  .quest .clue h1 {
+    font-size: 16px;
+  }
+  .quest .walk-pad {
+    top: 57%;
+  }
+}
+.stars {
+  color: #a94514;
+  font-size: 17px;
+  white-space: nowrap;
+}
