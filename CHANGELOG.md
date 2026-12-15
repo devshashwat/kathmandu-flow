@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Replaced the postcard game with Kathmandu Stories, three playable characters, local save slots, NPC conversations and 18 street missions.
 - Released Kathmandu Quest, a seven-stop photo hunt with scoring, local postcards and a pedestrian city scene.
 
 - Added shareable valley and landmark views, satellite colour, terrain, textured facades, temple and stupa models, a larger local vehicle mix and terrain-following movement.

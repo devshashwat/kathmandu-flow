@@ -1,3 +1,14 @@
+import { streetBlocks } from './blocks'
+import { actors } from './actors'
+import { inside } from './vegetation'
+import type { Stop, Position } from './stories'
+export type Adventure = {
+  id: number
+  stop: Stop
+  position?: Position
+  picked: boolean
+  report: (pos: Position, distance: number, bearing: number) => void
+}
 import {
   DepthTexture,
   DirectionalLight,
@@ -35,7 +46,7 @@ export function createView(
   pin: HTMLElement,
   roads: readonly Road[],
   select: (r: Road) => void,
-  hunt?: { spot: [number, number, number]; capture: (photo: string) => void; miss: () => void },
+  game?: Adventure,
 ) {
   const renderer = new WebGLRenderer({
     canvas,
@@ -49,6 +60,20 @@ export function createView(
   renderer.autoClear = false
   const city = new Scene(),
     moving = new Scene()
+  const cast = game ? actors(game.id, game.stop) : undefined
+  if (cast) moving.add(cast.group)
+  let blocks: Point[][] = []
+  let turn = 0,
+    heading = 0
+  function destination(): Point {
+    if (!game) return anchor
+    const { target, yaw, distance } = game.stop
+    const back = game.id === 0 && !game.picked ? distance - 15 : 0
+    return [
+      anchor[0] + target[0] + back * Math.sin(yaw),
+      anchor[1] + target[1] + back * Math.cos(yaw),
+    ]
+  }
   const atlas = new PerspectiveCamera(58, 1, 1, 1400)
   const eye = new PerspectiveCamera(70, 1, 0.12, 900)
   let camera = atlas
@@ -103,14 +128,14 @@ export function createView(
   )
   // Reuse the opaque city and its depth while only vehicles and birds move.
   const target = new WebGLRenderTarget(1, 1, {
-    samples: compact ? 0 : 2,
+    samples: compact || game ? 0 : 2,
     depthTexture: new DepthTexture(1, 1),
   })
   const composite = new Scene()
   const screen = new Mesh(new PlaneGeometry(2, 2), streetComposite(target))
   screen.frustumCulled = false
   composite.add(screen)
-  let terrain: Mesh | undefined,
+  let terrain: Mesh[] | undefined,
     barrier: Mesh | undefined,
     animation: ReturnType<typeof movingScene> | undefined
   let paths: ReturnType<typeof streets> = []
@@ -138,7 +163,16 @@ export function createView(
     const a =
       paths.find((p) => p.road.id === focused?.id)?.at((focused?.lengthMeters ?? 0) / 2).angle ?? 0
     yaw = place?.yaw ?? (main ? -0.105 : Math.PI / 2 - a - 0.34)
-    if (walking) {
+    if (game) {
+      walking = true
+      camera = eye
+      const { target, yaw: a, distance } = game.stop
+      x += target[0] + distance * Math.sin(a)
+      z += target[1] + distance * Math.cos(a)
+      yaw = a
+      heading = yaw
+      if (game.id === 2) look = 0.28
+    } else if (walking) {
       if (place && place.slug !== 'valley') {
         const range = place.slug === 'boudhanath' ? 46 : place.slug === 'swayambhunath' ? 22 : 34
         x += range * Math.sin(yaw)
@@ -154,7 +188,8 @@ export function createView(
     camera = walking ? eye : atlas
     reset()
   }
-  function drive(horizontal: number, vertical: number) {
+  function drive(horizontal: number, vertical: number, rotation = 0) {
+    turn = rotation
     side = horizontal
     forward = vertical
     wake()
@@ -165,6 +200,18 @@ export function createView(
     const nz = z + back * Math.cos(yaw) - right * Math.sin(yaw)
     const constrain = (value: number, low: number, high: number, current: number) =>
       Math.min(Math.max(high, current), Math.max(Math.min(low, current), value))
+    if (game) {
+      const [u, v] = destination()
+      const d = Math.hypot(nx - u, nz - v)
+      if (d < (game.id === 0 ? 3.5 : 2.4) && d < Math.hypot(x - u, z - v)) {
+        side = forward = 0
+        return
+      }
+    }
+    if (game && blocks.some((r) => inside([nx, nz], r) && !inside([x, z], r))) {
+      wake()
+      return
+    }
     x = constrain(nx, (85.2771 - origin[0]) * 98625, (85.3739 - origin[0]) * 98625, x)
     z = constrain(nz, (origin[1] - 27.7509) * 110810, (origin[1] - 27.6671) * 110810, z)
     dirty = true
@@ -177,7 +224,9 @@ export function createView(
     const ratio = Math.min(
       2,
       devicePixelRatio,
-      Math.sqrt((compact ? 1300000 : 2073600) / (width * height)),
+      Math.sqrt(
+        (game ? (compact ? 640000 : 1100000) : compact ? 1300000 : 2073600) / (width * height),
+      ),
     )
     renderer.setPixelRatio(ratio)
     renderer.setSize(width, height, false)
@@ -198,16 +247,23 @@ export function createView(
       return
     }
     if (!state.paused && previous) elapsed += Math.min(0.15, (now - previous) / 1000)
-    if (walking && (side || forward)) {
-      const step = Math.min(0.15, (now - previous) / 1000) * 5
-      translate(side * step, forward * step)
+    const dt = Math.min(0.2, (now - previous) / 1000)
+    const bike = game?.id === 0
+    const speed = bike ? 12 : game ? 3.8 : 5
+    if (walking && (side || forward || turn)) {
+      yaw -= (turn + (bike ? side : 0)) * dt * 1.85
+      const strafe = bike ? 0 : side
+      const step = (dt * speed) / Math.max(1, Math.hypot(strafe, forward))
+      heading = yaw + (bike ? 0 : Math.atan2(-strafe, -forward))
+      if (!strafe && !forward) heading = yaw
+      translate(strafe * step, forward * step)
     }
     previous = now
     if (dirty) {
       if (
         !loading &&
         focused &&
-        Math.hypot(x, z) > 135 &&
+        Math.hypot(x, z) > (game ? 195 : 135) &&
         (walking || points.size === 0 || Math.hypot(x, z) > 310)
       ) {
         const center: Point = [origin[0] + x / 98625, origin[1] - z / 110810]
@@ -216,7 +272,18 @@ export function createView(
       }
       const y = ground(x, z)
       camera.aspect = width / height
-      if (camera === eye) {
+      if (game) {
+        const r = bike ? 5 : 3.65
+        eye.fov = width < height ? 76 : 65
+        eye.position.set(x + r * Math.sin(yaw), y + 2.65, z + r * Math.cos(yaw))
+        eye.lookAt(x, y + 1.72 + look * 2, z)
+        const [u, v] = destination()
+        game.report(
+          { x: x - anchor[0], z: z - anchor[1], yaw },
+          Math.hypot(x - u, z - v),
+          Math.atan2(x - u, z - v) - yaw,
+        )
+      } else if (camera === eye) {
         eye.position.set(x, y + 1.85, z)
         eye.lookAt(x - Math.sin(yaw), y + 1.85 + look, z - Math.cos(yaw))
       } else {
@@ -244,12 +311,23 @@ export function createView(
       pin.style.left = (1 + pos.x) * 50 + '%'
       pin.style.top = (1 - pos.y) * 50 + '%'
       pin.hidden =
-        (!hunt && (walking || !!place)) ||
+        (!game && (walking || !!place)) ||
         Math.abs(pos.z) > 1 ||
         Math.abs(pos.x) > 0.9 ||
         Math.abs(pos.y) > 0.85
       dirty = false
     }
+    cast?.update(
+      x,
+      z,
+      heading,
+      ...destination(),
+      ground,
+      dt,
+      Math.hypot(side, forward) * speed,
+      elapsed,
+      game?.picked ?? false,
+    )
     animation?.update(elapsed)
     renderer.clear()
     renderer.render(composite, camera)
@@ -307,21 +385,31 @@ export function createView(
     origin = next
     anchor = [(home[0] - origin[0]) * 98625, (origin[1] - home[1]) * 110810]
     if (terrain) {
-      city.remove(terrain)
-      terrain.geometry.dispose()
+      city.remove(...terrain)
+      for (const part of terrain) part.geometry.dispose()
     }
     focused = road
     paths = streets(roads, origin)
-    terrain = new Mesh(
+    if (game)
+      blocks = data.features
+        .filter((f) => f.kind === 'building' && f.ring.some((p) => Math.hypot(...p) < 210))
+        .map((f) => f.ring)
+    terrain = streetBlocks(
       drape(districtModel(data.features, origin, paths, cover(origin)), ground),
       material,
+      !!game,
     )
-    terrain.castShadow = true
-    terrain.receiveShadow = true
-    city.add(terrain)
+    city.add(...terrain)
     sun.shadow.needsUpdate = true
     traffic(state, true)
-    if (!center) reset()
+    if (!center) {
+      reset()
+      if (game?.position) {
+        x = game.position.x
+        z = game.position.z
+        yaw = heading = game.position.yaw
+      }
+    }
     if (!width || !height) resize()
     dirty = true
     cancelAnimationFrame(request)
@@ -329,31 +417,10 @@ export function createView(
     return data.partial ? 'partial' : 'ready'
   }
   function subject() {
-    const u = anchor[0] + (hunt?.spot[0] ?? 0),
-      v = anchor[1] + (hunt?.spot[2] ?? 0)
-    return new Vector3(u, ground(u, v) + (hunt?.spot[1] ?? 0), v).project(camera)
-  }
-  function snap() {
-    if (!hunt || loading || disposed || !terrain) return
-    const p = subject()
-    if (Math.abs(p.z) > 1 || Math.abs(p.x) > 0.96 || Math.abs(p.y) > 0.92) return hunt.miss()
-    cancelAnimationFrame(request)
-    render(performance.now())
-    const copy = document.createElement('canvas')
-    const ratio = Math.min(1, 900 / Math.max(canvas.width, canvas.height))
-    copy.width = canvas.width * ratio
-    copy.height = canvas.height * ratio
-    copy.getContext('2d')!.drawImage(canvas, 0, 0, copy.width, copy.height)
-    hunt.capture(copy.toDataURL('image/jpeg', 0.84))
+    const [u, v] = destination()
+    return new Vector3(u, ground(u, v) + (game ? 2.36 : 0), v).project(camera)
   }
   function hit(x: number, y: number) {
-    if (hunt) {
-      const p = subject()
-      const radius = Math.max(33, Math.min(78, (height * 5) / range()))
-      if (Math.hypot(((p.x + 1) * width) / 2 - x, ((1 - p.y) * height) / 2 - y) <= radius)
-        return snap()
-      return hunt.miss()
-    }
     const project = ([u, v]: Point): Point => {
       const p = new Vector3(u, ground(u, v) + 0.1, v).project(camera)
       if (Math.abs(p.z) > 1) return [NaN, NaN]
@@ -422,11 +489,11 @@ export function createView(
   }
   function up(e: PointerEvent) {
     if (!points.delete(e.pointerId)) return
-    if (!points.size && Math.hypot(x, z) > 135) {
+    if (!points.size && Math.hypot(x, z) > (game ? 195 : 135)) {
       dirty = true
       wake()
     }
-    if (points.size || (walking && !hunt) || moved >= 7 || e.type !== 'pointerup') return
+    if (points.size || walking || moved >= 7 || e.type !== 'pointerup') return
     const u = e.offsetX,
       v = e.offsetY
     if (tap && Math.hypot(u - last[0], v - last[1]) < 38) {
@@ -458,7 +525,17 @@ export function createView(
   document.addEventListener('visibilitychange', wake, options)
   return {
     focus,
-    snap,
+    aim() {
+      const [u, v] = destination()
+      yaw = heading = Math.atan2(x - u, z - v)
+      look = 0
+      dirty = true
+      wake()
+    },
+    refresh() {
+      dirty = true
+      wake()
+    },
     walk,
     drive,
     traffic,
@@ -471,7 +548,8 @@ export function createView(
       events.abort()
       observer.disconnect()
       removeMotion()
-      terrain?.geometry.dispose()
+      terrain?.forEach((part) => part.geometry.dispose())
+      cast?.dispose()
       valley.dispose()
       grain.dispose()
       material.map?.dispose()

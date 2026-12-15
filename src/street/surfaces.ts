@@ -133,7 +133,27 @@ export function surfaces(b: Batch, features: Footprint[], pond: Point) {
           const lane = kind === 'lane',
             width = lane ? 2 : 4.5
           b.strip(a, c, width + 0.42, -0.014, '#b09e85')
-          b.strip(a, c, width, 0.014, lane ? '#b09f87' : '#847e74')
+          const historic = Math.hypot(x - pond[0] + 830, z - pond[1] - 400) < 265
+          b.strip(a, c, width, 0.014, historic ? '#b37d65' : lane ? '#b09f87' : '#847e74')
+          if (Math.hypot(x, z) < 98 && length > 1) {
+            // Narrow lanes share the carriageway. Add a stone drain at each edge.
+            for (const s of [-1, 1]) {
+              const edge = s * (width / 2 - 0.14)
+              b.strip(a, c, 0.23, 0.023, historic ? '#98654e' : '#726a60', edge)
+              b.strip(a, c, 0.032, 0.024, '#494441', edge)
+            }
+            if (historic)
+              for (let d = 0; d < length; d += 0.37) {
+                const m = interpolate(a, c, d / length)
+                b.strip(
+                  [m[0] - 0.009 * Math.cos(angle), m[1] - 0.009 * Math.sin(angle)],
+                  [m[0] + 0.009 * Math.cos(angle), m[1] + 0.009 * Math.sin(angle)],
+                  width - 0.54,
+                  0.019,
+                  '#865b48',
+                )
+              }
+          }
         }
       })
     }
