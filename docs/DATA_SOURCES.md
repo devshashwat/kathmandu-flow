@@ -53,3 +53,14 @@ The [terrain notes](TERRAIN.md) give source dates, download paths, processing co
 The [landmark notes](LANDMARKS.md) identify the OpenStreetMap anchors, photographed monuments and modeling limits. The renderer draws nearby mapped buildings and uses simplified representatives from the same footprints at intermediate distances. Outside that coverage it displays satellite imagery and relief. Distant mountains use exaggerated vertical scale. Site names in Places identify viewpoints. The nearby road named on the card is the target of the traffic experiment.
 
 Additional visual references for original models include [Asan](https://en.wikipedia.org/wiki/Asan,_Kathmandu), [Indra Chok](https://en.wikipedia.org/wiki/Indra_Chok,_Kathmandu), [Thamel](https://en.wikipedia.org/wiki/Thamel), [Tri-Chandra Campus](https://en.wikipedia.org/wiki/Tri-Chandra_Multiple_Campus), [Rani Pokhari](https://commons.wikimedia.org/wiki/File:Rani_Pokhari_2020-IMG_0226.jpg), [Garden of Dreams](https://commons.wikimedia.org/wiki/File:Garden_of_dreams,_Thamel_05.jpg), [Sajha Yatayat](https://sajhayatayat.com.np/), [Safa Tempo](https://commons.wikimedia.org/wiki/File:Safa_Tempo,_Kathmandu,_Nepal.JPG) and [taxis in Nepal](https://commons.wikimedia.org/wiki/Category:Taxis_in_Nepal). Vehicle types, storefront names, architecture and individual tree positions are estimates. Street photography stays on the source sites.
+
+## Kathmandu Quest
+
+The [478 candidate sites](https://github.com/devshashwat/kathmandu-flow/blob/main/src/street/sights.json) use the 2026-12-07 Geofabrik Nepal snapshot and municipal polygon (© OpenStreetMap contributors, ODbL 1.0). Generated 2026-12-15 UTC. Each row contains longitude, latitude, illustrative category, estimated width in metres and a type-prefixed OSM ID. We use bounding box centres, exclude large sites over 25 metres and near duplicates, and suppress overlaps with detailed models. Architecture and pedestrian movements are illustrative.
+
+```sh
+tools/data/.venv/bin/python tools/data/scripts/prepare_sights.py /path/to/nepal.osm.pbf > src/street/sights.json
+./node_modules/.bin/prettier --write src/street/sights.json
+```
+
+SHA-256 `a76f438a59c9d71ceb1ffb04d1e6f855ac694c14a858bde1de6674049e5471bd`
