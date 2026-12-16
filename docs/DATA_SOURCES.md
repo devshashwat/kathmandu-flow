@@ -74,3 +74,7 @@ The 2026-12-15 UTC story catalog in `src/street/stories.ts` was hand-authored us
 - Walk locations use the existing [landmark catalog](LANDMARKS.md). Participants, clothing, transactions and conversations are fictional. No reviews are transmitted.
 
 Story catalog SHA-256 `06f6168f8bccc40508096c4448bfc5e4ea8deee6593af12c87a1851c37f83819`. The original illustrated selection artwork, generated for the project on 2026-12-15 with OpenAI image generation, is in `public/street/stories.png` (SHA-256 `189bc214d47a0722e83c26cd5c2038731790e6c76d7d78c26712377923bf16d3`). Character geometry is procedural.
+
+## Delivery game stops
+
+On 2026-12-16 the game added a catalog of 56 hand-authored stops in [navigation.ts](../src/street/navigation.ts) (v1, SHA-256 `098187097c7bba64793a228ab42996b8ba06489eb01a6b64cfe98c1cea36d511`). These use the bundled OSM context, existing landmark references and the road snapshot `kmc-osm-20261207-v1` above. Opening positions are in game metres east and south of 85.32° E, 27.71° N. Other seeds use longitude and latitude. Stops are projected onto connected road segments and tested for building clearance. The OSM-derived geometry is © OpenStreetMap contributors under ODbL 1.0. The vendors, meetings, traffic and payouts are fictional. The game routes are approximate and unsuitable for real travel.
