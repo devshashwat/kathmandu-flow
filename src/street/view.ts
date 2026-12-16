@@ -1,8 +1,12 @@
 import { streetBlocks } from './blocks'
 import { actors } from './actors'
 import { inside } from './vegetation'
+import { atRest, advance, districtObstacles, walls, wrapAngle, type Ride } from './riding'
+import { roadGuide } from './roadGuide'
+import { streamDistrict } from './rideDistrict'
 import type { Stop, Position } from './stories'
 export type Adventure = {
+  ride?: Ride
   id: number
   stop: Stop
   position?: Position
@@ -48,11 +52,22 @@ export function createView(
   select: (r: Road) => void,
   game?: Adventure,
 ) {
+  const ride = game?.ride
+  const bikeMotion = atRest()
+  let colliders = walls([])
+  const guide = ride ? roadGuide() : undefined
+  let worldOrigin: Point = [0, 0]
+  let orbit = 0,
+    boom = 4.8,
+    viewYaw = 0,
+    heldLook = 0,
+    lookDelay = 0
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
   const renderer = new WebGLRenderer({
     canvas,
     antialias: true,
     alpha: false,
-    powerPreference: 'low-power',
+    powerPreference: ride ? 'high-performance' : 'low-power',
   })
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = PCFShadowMap
@@ -62,10 +77,13 @@ export function createView(
     moving = new Scene()
   const cast = game ? actors(game.id, game.stop) : undefined
   if (cast) moving.add(cast.group)
+  if (guide) moving.add(guide.mesh)
   let blocks: Point[][] = []
   let turn = 0,
     heading = 0
   function destination(): Point {
+    if (ride)
+      return ride.goal ? [ride.goal[0] - worldOrigin[0], ride.goal[1] - worldOrigin[1]] : [x, z]
     if (!game) return anchor
     const { target, yaw, distance } = game.stop
     const back = game.id === 0 && !game.picked ? distance - 15 : 0
@@ -90,7 +108,8 @@ export function createView(
     look = 0
   let origin: Point = [0, 0],
     anchor: Point = [0, 0],
-    loading = false
+    loading = false,
+    retryAfter = 0
   const sky = new HemisphereLight('#dae6ff', '#dcc7bc', 1.33)
   const sun = new DirectionalLight('#ffeacc', 2.87)
   sun.position.set(200, 186, 128)
@@ -116,6 +135,7 @@ export function createView(
   const fog = (city.fog = moving.fog = new FogExp2('#c0d2e0', 0.00066))
   const grain = noiseMap()
   const material = districtMaterial(grain)
+  const stream = ride ? streamDistrict(material) : undefined
   const barricade = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide })
   const valley = horizon(
     () => {
@@ -163,7 +183,11 @@ export function createView(
     const a =
       paths.find((p) => p.road.id === focused?.id)?.at((focused?.lengthMeters ?? 0) / 2).angle ?? 0
     yaw = place?.yaw ?? (main ? -0.105 : Math.PI / 2 - a - 0.34)
-    if (game) {
+    if (ride) {
+      walking = true
+      camera = eye
+      recover(ride.position ?? { x: worldOrigin[0], z: worldOrigin[1], yaw })
+    } else if (game) {
       walking = true
       camera = eye
       const { target, yaw: a, distance } = game.stop
@@ -182,6 +206,62 @@ export function createView(
     }
     dirty = true
     wake()
+  }
+  function recover(position: Position) {
+    if (!ride) return
+    side = forward = turn = orbit = look = heldLook = 0
+    viewYaw = heading = yaw = position.yaw
+    Object.assign(bikeMotion, atRest(yaw))
+    x = position.x - worldOrigin[0]
+    z = position.z - worldOrigin[1]
+    boom = 4.8 / zoom
+    previous = 0
+    dirty = true
+    wake()
+  }
+  function moveBike(dx: number, dz: number) {
+    const free = (u: number, v: number) => {
+      const east = u + worldOrigin[0],
+        south = v + worldOrigin[1]
+      if (
+        east < (85.2771 - 85.32) * 98625 ||
+        east > (85.3739 - 85.32) * 98625 ||
+        south < (27.71 - 27.7509) * 110810 ||
+        south > (27.71 - 27.6671) * 110810
+      )
+        return false
+      return !colliders.blocked(u, v) || colliders.blocked(x, z)
+    }
+    // Try rolling along a wall before stopping a glancing impact.
+    if (free(x + dx, z + dz)) {
+      x += dx
+      z += dz
+    } else if (Math.abs(dx) > Math.abs(dz) * 0.45 && free(x + dx, z)) x += dx
+    else if (Math.abs(dz) > Math.abs(dx) * 0.45 && free(x, z + dz)) z += dz
+    else return false
+    return true
+  }
+  function rideCamera(y: number, dt: number) {
+    if (!ride) return
+    const velocity = Math.abs(bikeMotion.speed)
+    const portrait = width < height
+    const desired = (4.7 + (reduced ? 0 : velocity * 0.027)) / zoom
+    const a = viewYaw + orbit + (ride.lookBack ? Math.PI : 0)
+    const limit = colliders.cameraRange(x, z, a, desired)
+    boom = Math.min(limit, boom + (limit - boom) * (1 - Math.exp(-dt * 6.5)))
+    const cx = x + boom * Math.sin(a),
+      cz = z + boom * Math.cos(a)
+    const high = Math.max(0, boom - 5)
+    const lift = Math.max(2.62, 2.91 + high * 0.53 + (ground(cx, cz) - y) * 0.72)
+    // When backed against a wall, raise the boom and look down from above.
+    const heightM = y + lift + Math.max(0, 2.6 - boom) * 0.59
+    eye.fov = (portrait ? 71 : 61) + (reduced ? 0 : velocity * 0.22)
+    eye.position.set(cx, heightM, cz)
+    eye.lookAt(x, y + 1.99 + look * (1.25 + boom * 0.24) + high * 0.052, z)
+    ride.report(
+      { x: x + worldOrigin[0], z: z + worldOrigin[1], yaw: heading },
+      bikeMotion.speed * 3.6,
+    )
   }
   function walk(enabled: boolean) {
     walking = enabled
@@ -242,15 +322,50 @@ export function createView(
   function render(now: number) {
     request = 0
     if (disposed || !width || !height || !terrain || document.hidden) return
-    if (!dirty && !state.paused && now - previous < 32) {
+    const paused = ride ? ride.paused : state.paused
+    if (
+      !dirty &&
+      !paused &&
+      now - previous < (ride && (side || forward || bikeMotion.speed) ? 15 : 32)
+    ) {
       wake()
       return
     }
-    if (!state.paused && previous) elapsed += Math.min(0.15, (now - previous) / 1000)
-    const dt = Math.min(0.2, (now - previous) / 1000)
+    const dt = ride
+      ? previous && !paused
+        ? Math.min(0.14, (now - previous) / 1000)
+        : 0
+      : Math.min(0.2, (now - previous) / 1000)
+    if (!paused && !state.paused && previous) elapsed += Math.min(0.15, dt)
     const bike = game?.id === 0
     const speed = bike ? 12 : game ? 3.8 : 5
-    if (walking && (side || forward || turn)) {
+    if (ride) {
+      if (!paused) {
+        const wasMoving =
+          bikeMotion.speed || bikeMotion.steering || Math.abs(bikeMotion.lean) > 0.001
+        advance(bikeMotion, dt, side, -forward, ride.brake, moveBike)
+        yaw = heading = bikeMotion.yaw
+        if (turn) {
+          orbit = wrapAngle(orbit - turn * dt * 2.3)
+          lookDelay = 0.35
+        }
+        lookDelay = Math.max(0, lookDelay - dt)
+        if (!points.size && lookDelay <= 0 && (Math.abs(bikeMotion.speed) > 1 || side) && !turn) {
+          const damp = reduced ? 0 : Math.exp(-dt * 4.8)
+          orbit *= damp
+          look *= damp
+        }
+        const delta = wrapAngle(yaw - viewYaw)
+        viewYaw = wrapAngle(viewYaw + delta * (reduced ? 1 : 1 - Math.exp(-dt * 12)))
+        if (Math.abs(delta) < 0.001) viewYaw = yaw
+        if (heldLook !== Number(!!ride.lookBack)) {
+          dirty = true
+          heldLook = Number(!!ride.lookBack)
+        }
+        if (wasMoving || side || forward || turn || Math.abs(delta) > 0.0001 || ride.brake)
+          dirty = true
+      }
+    } else if (walking && (side || forward || turn)) {
       yaw -= (turn + (bike ? side : 0)) * dt * 1.85
       const strafe = bike ? 0 : side
       const step = (dt * speed) / Math.max(1, Math.hypot(strafe, forward))
@@ -258,21 +373,33 @@ export function createView(
       if (!strafe && !forward) heading = yaw
       translate(strafe * step, forward * step)
     }
-    previous = now
+    previous = ride?.paused ? 0 : now
     if (dirty) {
       if (
         !loading &&
+        now >= retryAfter &&
         focused &&
-        Math.hypot(x, z) > (game ? 195 : 135) &&
+        Math.hypot(x, z) > (ride ? 145 : game ? 195 : 135) &&
         (walking || points.size === 0 || Math.hypot(x, z) > 310)
       ) {
         const center: Point = [origin[0] + x / 98625, origin[1] - z / 110810]
         if (center[0] > 85.277 && center[0] < 85.374 && center[1] > 27.667 && center[1] < 27.751)
-          void focus(focused, center, place)
+          void focus(focused, center, place).catch(() => {
+            // Keep the existing scene while a later frame retries the stream.
+            loading = false
+            retryAfter = performance.now() + 3000
+            if (!disposed) {
+              dirty = true
+              wake()
+            }
+          })
       }
       const y = ground(x, z)
       camera.aspect = width / height
-      if (game) {
+      if (ride) {
+        rideCamera(y, dt)
+        guide?.update(ride.route, ride.goal, worldOrigin, ground)
+      } else if (game) {
         const r = bike ? 5 : 3.65
         eye.fov = width < height ? 76 : 65
         eye.position.set(x + r * Math.sin(yaw), y + 2.65, z + r * Math.cos(yaw))
@@ -311,6 +438,7 @@ export function createView(
       pin.style.left = (1 + pos.x) * 50 + '%'
       pin.style.top = (1 - pos.y) * 50 + '%'
       pin.hidden =
+        (!!ride && !ride.goal) ||
         (!game && (walking || !!place)) ||
         Math.abs(pos.z) > 1 ||
         Math.abs(pos.x) > 0.9 ||
@@ -324,15 +452,20 @@ export function createView(
       ...destination(),
       ground,
       dt,
-      Math.hypot(side, forward) * speed,
+      ride ? bikeMotion.speed : Math.hypot(side, forward) * speed,
       elapsed,
       game?.picked ?? false,
+      ride ? { lean: bikeMotion.lean, brake: bikeMotion.braking, hasGoal: !!ride.goal } : undefined,
     )
-    animation?.update(elapsed)
+    animation?.update(
+      elapsed,
+      ride ? [x, z] : undefined,
+      ride ? [eye.position.x, eye.position.z] : undefined,
+    )
     renderer.clear()
     renderer.render(composite, camera)
     renderer.render(moving, camera)
-    if (!state.paused) wake()
+    if (!paused) wake()
   }
   function wake() {
     if (!request && !disposed) request = requestAnimationFrame(render)
@@ -352,7 +485,7 @@ export function createView(
   function traffic(next: TrafficState, force = false) {
     if (force || state.edges !== next.edges || state.closed !== next.closed) {
       removeMotion()
-      animation = movingScene(paths, next.edges, next.closed, ground, origin)
+      animation = movingScene(paths, next.edges, next.closed, ground, origin, !!ride)
       moving.add(animation.group)
       const blocked = paths.find((p) => p.road.id === next.closed)
       if (blocked) {
@@ -368,14 +501,31 @@ export function createView(
     tap = undefined
     const token = ++serial
     loading = true
-    const home = destination?.location ?? roadCenter(road)
+    const home: Point = ride?.position
+      ? [85.32 + ride.position.x / 98625, 27.71 - ride.position.z / 110810]
+      : (destination?.location ?? roadCenter(road))
     const next = center ?? home
     const [data, elevationAt, cover] = await Promise.all([district(next), elevation, land])
 
     if (disposed || token !== serial) return
+    const field = relief(next, elevationAt)
+    const nextPaths = streets(roads, next)
+    const landAt = cover(next)
+    // Let the rider keep moving in the current district while the next one builds.
+    const streamed = await stream?.build(data.features, next, nextPaths, field.ground, landAt)
+    if (disposed || token !== serial) {
+      streamed?.forEach((part) => part.geometry.dispose())
+      return
+    }
+    const incoming =
+      streamed ??
+      streetBlocks(
+        drape(districtModel(data.features, next, nextPaths, landAt), field.ground),
+        material,
+        !!game,
+      )
     loading = false
     place = destination
-    const field = relief(next, elevationAt)
     ground = field.ground
     valley.focus(next, ground, field.reference)
     if (center) {
@@ -383,28 +533,26 @@ export function createView(
       z -= (origin[1] - next[1]) * 110810
     }
     origin = next
+    worldOrigin = [(origin[0] - 85.32) * 98625, (27.71 - origin[1]) * 110810]
     anchor = [(home[0] - origin[0]) * 98625, (origin[1] - home[1]) * 110810]
     if (terrain) {
       city.remove(...terrain)
       for (const part of terrain) part.geometry.dispose()
     }
     focused = road
-    paths = streets(roads, origin)
-    if (game)
+    paths = nextPaths
+    if (ride) colliders = districtObstacles(data.features, paths, origin)
+    else if (game)
       blocks = data.features
         .filter((f) => f.kind === 'building' && f.ring.some((p) => Math.hypot(...p) < 210))
         .map((f) => f.ring)
-    terrain = streetBlocks(
-      drape(districtModel(data.features, origin, paths, cover(origin)), ground),
-      material,
-      !!game,
-    )
+    terrain = incoming
     city.add(...terrain)
     sun.shadow.needsUpdate = true
     traffic(state, true)
     if (!center) {
       reset()
-      if (game?.position) {
+      if (!ride && game?.position) {
         x = game.position.x
         z = game.position.z
         yaw = heading = game.position.yaw
@@ -460,6 +608,15 @@ export function createView(
     moved = points.size > 1 ? 10 : 0
   }
   function adjust(factor: number, rotation = 0) {
+    if (ride) {
+      zoom = Math.max(0.39, Math.min(1.52, zoom * factor))
+      orbit = wrapAngle(orbit + rotation)
+      lookDelay = 0.5
+      boom = 4.7 / zoom
+      dirty = true
+      wake()
+      return
+    }
     zoom = Math.min(
       (place?.distance ?? 112) / 32,
       Math.max((place?.distance ?? 112) / 4700, zoom * factor),
@@ -477,19 +634,23 @@ export function createView(
       dy = e.clientY - old[1]
     points.set(e.pointerId, [e.clientX, e.clientY])
     moved += Math.abs(dx) + Math.abs(dy)
-    if (distance > 0 && !walking) {
+    if (distance > 0 && ride) {
+      adjust(span() / distance)
+    } else if (distance > 0 && !walking) {
       pitch = Math.max(0.13, Math.min(1.48, pitch + dy * 0.003))
       adjust(span() / distance, angle() - twist)
     } else if (points.size === 1 && moved >= 5) {
       if (walking) {
-        look = Math.min(0.9, Math.max(-0.9, look + dy * 0.004))
+        look = ride
+          ? Math.min(0.22, Math.max(-0.5, look + dy * 0.003))
+          : Math.min(0.9, Math.max(-0.9, look + dy * 0.004))
         adjust(1, -dx * 0.006)
       } else pan(dx, dy)
     }
   }
   function up(e: PointerEvent) {
     if (!points.delete(e.pointerId)) return
-    if (!points.size && Math.hypot(x, z) > (game ? 195 : 135)) {
+    if (!points.size && Math.hypot(x, z) > (ride ? 145 : game ? 195 : 135)) {
       dirty = true
       wake()
     }
@@ -522,12 +683,28 @@ export function createView(
   canvas.addEventListener('pointerup', up, options)
   canvas.addEventListener('pointercancel', up, options)
   canvas.addEventListener('wheel', wheel, { ...options, passive: false })
-  document.addEventListener('visibilitychange', wake, options)
+  document.addEventListener(
+    'visibilitychange',
+    () => {
+      previous = 0
+      if (ride && document.hidden) {
+        side = forward = turn = 0
+        Object.assign(bikeMotion, atRest(yaw))
+        dirty = true
+      }
+      wake()
+    },
+    options,
+  )
   return {
     focus,
+    recover,
     aim() {
       const [u, v] = destination()
-      yaw = heading = Math.atan2(x - u, z - v)
+      if (ride) {
+        orbit = 0
+        viewYaw = yaw
+      } else yaw = heading = Math.atan2(x - u, z - v)
       look = 0
       dirty = true
       wake()
@@ -549,6 +726,8 @@ export function createView(
       observer.disconnect()
       removeMotion()
       terrain?.forEach((part) => part.geometry.dispose())
+      stream?.stop()
+      guide?.dispose()
       cast?.dispose()
       valley.dispose()
       grain.dispose()

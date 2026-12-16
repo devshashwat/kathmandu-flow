@@ -1,0 +1,382 @@
+import { useEffect, useRef, useState } from 'react'
+import { fare, meters, elapsed, rank, shiftSize, titles, type Job } from './dispatch'
+import { I } from './RideIcon'
+import type { Session } from './rideSession'
+
+function Trip({ s, job }: { s: Session; job: Job }) {
+  const name = (id: string) => s.nav.stops.find((a) => a.id === id)?.name
+  return (
+    <div className="trip-path">
+      <div>
+        <i />
+        {name(job.pickup)}
+      </div>
+      <div>
+        <i />
+        {name(job.drop)}
+      </div>
+    </div>
+  )
+}
+function Orders({ s }: { s: Session }) {
+  const job = s.profile.active
+  return job ? (
+    <>
+      <div className="ticket">
+        <strong>{job.item}</strong>
+        <em>{fare(job.pay)}</em>
+        <Trip job={job} s={s} />
+      </div>
+      <p>
+        {job.picked ? 'Ride to the customer.' : 'Collect the order first.'} Stop within 13 m of the
+        marker and tap {job.picked ? 'Deliver' : 'Pick up'} or press E.{' '}
+        {job.seconds > job.limit ? 'The base fare is still yours.' : 'Finish in time for a tip.'}
+      </p>
+      <button className="honey" onClick={() => s.back()}>
+        Continue delivery
+      </button>
+      <button className="glass" onClick={() => s.open('cancel')}>
+        Cancel order
+      </button>
+    </>
+  ) : (
+    <>
+      <p>Choose a job or keep exploring. Finish five for a leaderboard score.</p>
+      <div className="job-list">
+        {s.offers.map((o, i) => (
+          <button
+            key={o.pickup + i}
+            className="ticket"
+            onClick={() => s.take(o)}
+            aria-label={'Accept ' + o.item + ' for ' + o.pay + ' rupees'}
+          >
+            <strong>{o.item}</strong>
+            <em>{fare(o.pay)}</em>
+            <Trip s={s} job={o} />
+            <small>
+              {meters(o.distance)}
+              <br />
+              {elapsed(o.limit)} tip timer
+            </small>
+          </button>
+        ))}
+      </div>
+      <button
+        className="glass"
+        onClick={() => {
+          s.offerSeed++
+          s.open('orders')
+        }}
+      >
+        Refresh orders
+      </button>
+      <button
+        className="txt-button"
+        onClick={() => {
+          s.skip()
+          s.back()
+        }}
+      >
+        Free ride
+      </button>
+    </>
+  )
+}
+
+function Scores({ s }: { s: Session }) {
+  const p = s.profile
+  const [name, setName] = useState(p.name)
+  return (
+    <>
+      <div className="score-header">
+        <I name="cup" size={33} />
+        <div>
+          <b>
+            {p.deliveries} of {shiftSize} deliveries
+          </b>
+          <span>Current shift · {fare(p.money)}</span>
+        </div>
+      </div>
+      <p>
+        On-time streak · {p.chain} in a row · Best {p.bestChain}
+      </p>
+      <p>
+        Best five-delivery shifts on this device. Highest earnings win, with faster rides breaking
+        ties.
+      </p>
+      {p.scores.length ? (
+        <ol className="ranks">
+          {p.scores.slice(0, 10).map((r, i) => (
+            <li key={r.at} className={s.score?.at === r.at ? 'personal' : ''}>
+              <span>{i + 1}</span>
+              <strong>
+                {r.name}
+                <small>
+                  {r.onTime} on time · {elapsed(r.seconds)}
+                </small>
+              </strong>
+              <b>{fare(r.money)}</b>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <div className="first-score">Complete your first shift to claim the top spot.</div>
+      )}
+      <form
+        className="name-tag"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!name.trim()) return
+          p.name = name.trim()
+          s.save()
+          s.open('ride')
+          s.toast('Riding as ' + p.name)
+        }}
+      >
+        <label htmlFor="ridername">Name on your next score</label>
+        <div>
+          <input
+            id="ridername"
+            value={name}
+            maxLength={16}
+            autoComplete="off"
+            onChange={(e) => setName(e.target.value)}
+          />
+          <button className="glass" disabled={!name.trim() || name.trim() === p.name}>
+            Save
+          </button>
+        </div>
+      </form>
+    </>
+  )
+}
+function Menu({ s }: { s: Session }) {
+  const p = s.profile,
+    l = rank(p.xp)
+  const [expanded, setExpanded] = useState(!!document.fullscreenElement)
+  return (
+    <>
+      <div className="score-header">
+        <I name="helmet" size={38} />
+        <div>
+          <b>
+            {p.name} · {titles[l]}
+          </b>
+          <span>
+            Level {l + 1} · {p.xp} XP
+          </span>
+        </div>
+      </div>
+      <div className="ride-stats">
+        <div>
+          <b>{fare(p.lifetime)}</b>Career earnings
+        </div>
+        <div>
+          <b>{p.total}</b>Deliveries
+        </div>
+        <div>
+          <b>
+            {p.visited.length} / {s.nav.stops.length}
+          </b>
+          Places found
+        </div>
+        <div>
+          <b>{meters(p.distance)}</b>Distance
+        </div>
+      </div>
+      <button className="honey" onClick={() => s.back()}>
+        Resume ride
+      </button>
+      <div className="panel-buttons">
+        <button onClick={() => s.open('orders')}>
+          <I name="box" />
+          Orders
+        </button>
+        <button onClick={() => s.open('map')}>
+          <I name="map" />
+          City map
+        </button>
+        <button onClick={() => s.open('scores')}>
+          <I name="cup" />
+          Leaderboard
+        </button>
+        <button onClick={() => s.recover()}>
+          <I name="recover" />
+          Back to road
+        </button>
+        <button onClick={() => s.toggleSound()}>
+          <I name={p.sound ? 'sound' : 'mute'} />
+          Sound {p.sound ? 'on' : 'off'}
+        </button>
+        <button onClick={() => s.open('help')}>
+          <I name="settings" />
+          Controls
+        </button>
+        {document.fullscreenEnabled && (
+          <button
+            onClick={async () => {
+              try {
+                if (document.fullscreenElement) await document.exitFullscreen()
+                else await document.documentElement.requestFullscreen()
+                setExpanded(!!document.fullscreenElement)
+              } catch {
+                s.toast('Full screen unavailable')
+              }
+            }}
+          >
+            <I name="expand" />
+            {expanded ? 'Exit full screen' : 'Full screen'}
+          </button>
+        )}
+        <button
+          onClick={() => {
+            s.view?.aim()
+            s.back()
+          }}
+        >
+          <I name="camera" />
+          Center view
+        </button>
+      </div>
+      <small className="save-hint">
+        {s.saving
+          ? 'Progress saves automatically in this browser.'
+          : 'Saving unavailable. Keep this page open to retain progress.'}
+      </small>
+    </>
+  )
+}
+
+function Help({ s }: { s: Session }) {
+  return (
+    <>
+      <div className="guide-list">
+        <div>
+          <strong>Ride</strong>
+          <p>
+            Hold Gas and steer with the stick. You can also push the stick forward to ride or pull
+            back to reverse. On a keyboard use WASD or the arrow keys. Space brakes.
+          </p>
+        </div>
+        <div>
+          <strong>Look around</strong>
+          <p>
+            Drag the street view to look around. Pinch or scroll to zoom the camera. C centers the
+            view. Hold Q to look back. R returns you to the nearest mapped road.
+          </p>
+        </div>
+        <div>
+          <strong>Choose your destination</strong>
+          <p>
+            Tap the radar or press M to open the map. Pan, zoom out to see the city, or pick a
+            place. Discovering a new stop earns 20 XP.
+          </p>
+        </div>
+        <div>
+          <strong>Deliver</strong>
+          <p>
+            Press O for jobs, E to interact. Stop near the gold marker. Pick up the parcel, then
+            ride to the customer. On-time deliveries earn tips and a streak. You can still deliver
+            after the timer ends.
+          </p>
+        </div>
+      </div>
+      <button className="honey" onClick={() => s.back()}>
+        Back to riding
+      </button>
+      <small className="save-hint">
+        Game traffic, locations and fares are illustrative. ©{' '}
+        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
+          OpenStreetMap contributors
+        </a>
+        . Contains modified Copernicus Sentinel data (2025) and USGS terrain.{' '}
+        <a href="./NOTICE.md" target="_blank" rel="noreferrer">
+          Credits
+        </a>
+      </small>
+    </>
+  )
+}
+export function RidePanels({ s }: { s: Session }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const screen = s.screen
+  useEffect(() => {
+    const dialog = ref.current!
+    dialog.showModal()
+    return () => dialog.close()
+  }, [])
+  const title = {
+    orders: s.profile.active ? 'Current order' : 'Available orders',
+    menu: 'Kathmandu Flow',
+    scores: 'Leaderboard',
+    complete: 'Shift complete',
+    cancel: 'Cancel this order?',
+    help: 'How to ride',
+    ride: '',
+    map: '',
+  }[screen]
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby="panel-title"
+      className="rider-sheet"
+      onCancel={(e) => {
+        e.preventDefault()
+        s.back()
+      }}
+      onClick={(e) => {
+        if (e.target === ref.current) s.back()
+      }}
+    >
+      <section>
+        <header>
+          <h2 id="panel-title">{title}</h2>
+          <button className="circle-button" aria-label="Close panel" onClick={() => s.back()}>
+            <I name="close" />
+          </button>
+        </header>
+        {screen === 'menu' && <Menu s={s} />}
+        {screen === 'orders' && <Orders s={s} />}
+        {screen === 'scores' && <Scores s={s} />}
+        {screen === 'help' && <Help s={s} />}
+        {screen === 'cancel' && (
+          <>
+            <p>You’ll lose the fare and reset your on-time streak.</p>
+            <button className="honey" onClick={() => s.open('ride')}>
+              Keep riding
+            </button>
+            <button className="glass" onClick={() => s.cancel()}>
+              Cancel order
+            </button>
+          </>
+        )}
+        {screen === 'complete' && s.score && (
+          <>
+            <div className="score-header">
+              <I name="cup" size={36} />
+              <div>
+                <b>{fare(s.score.money)}</b>
+                <span>
+                  {s.score.onTime} on time · {elapsed(s.score.seconds)}
+                </span>
+              </div>
+            </div>
+            <p>
+              {s.score.at === s.profile.scores[0]?.at ? 'A new personal best! ' : ''}You finished
+              five deliveries. Your next shift starts wherever you are.
+            </p>
+            <button className="honey" onClick={() => s.open('orders')}>
+              Next shift
+            </button>
+            <button className="glass" onClick={() => s.open('scores')}>
+              Leaderboard
+            </button>
+            <button className="txt-button" onClick={() => s.back()}>
+              Keep exploring
+            </button>
+          </>
+        )}
+      </section>
+    </dialog>
+  )
+}

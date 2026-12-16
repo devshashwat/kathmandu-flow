@@ -10,6 +10,7 @@ import {
   CanvasTexture,
   SRGBColorSpace,
 } from 'three'
+import { motorbike, type RiderPose } from './motorbike'
 import type { Stop } from './stories'
 import type { Ground } from './relief'
 const ink = '#201e24',
@@ -45,7 +46,6 @@ function person(id: number, tint: string) {
   root.add(body)
   const shirt = ['#ef611b', '#216272', '#7e2336', tint][id],
     pants = id === 1 ? '#284261' : '#373443'
-  const rider = id === 0
   const arms: Group[] = [],
     legs: Group[] = []
   piece(body, shirt, 0, 1.09, 0, 0.48, 0.63, 0.31, 'tube')
@@ -70,14 +70,6 @@ function person(id: number, tint: string) {
     leg.add(calf)
     piece(calf, pants, 0, -0.19, 0, 0.18, 0.4, 0.193, 'tube')
     piece(calf, id === 1 ? white : ink, 0, -0.39, -0.042, 0.195, 0.14, 0.32, 'round')
-    if (rider) {
-      arm.rotation.x = 1.13
-      leg.rotation.x = 1.22
-      calf.rotation.x = -1.36
-      leg.position.x = s * 0.206
-      piece(body, ink, s * 0.32, 1.25, -0.61, 0.025, 0.35, 0.025)
-      piece(body, '#444958', s * 0.32, 1.43, -0.61, 0.16, 0.1, 0.065, 'round')
-    }
   }
   if (id === 1) {
     piece(body, ink, 0, 1.58, 0.16, 0.31, 0.48, 0.19, 'round')
@@ -102,45 +94,26 @@ function person(id: number, tint: string) {
     }
     piece(body, white, 0, 1.54, -0.155, 0.18, 0.05, 0.04)
     for (const h of [0.83, 0.87, 1.35]) piece(body, '#af4b4d', 0, h, 0, 0.49, 0.018, 0.32, 'tube')
-  } else if (rider) {
-    piece(body, ink, 0, 1.65, 0, 0.47, 0.49, 0.5, 'round')
-    piece(body, '#59717b', 0, 1.68, -0.11, 0.46, 0.23, 0.38, 'round')
-    piece(body, shirt, 0, 1.7, 0.21, 0.33, 0.045, 0.04)
-    piece(body, ink, 0, 1.11, 0.38, 0.64, 0.64, 0.49)
-    piece(body, shirt, 0, 1.11, 0.39, 0.605, 0.56, 0.51)
-    piece(body, white, 0, 1.04, 0.651, 0.58, 0.043, 0.015)
-    for (const z of [-0.68, 0.68]) {
-      piece(body, ink, 0, 0.29, z, 0.58, 0.15, 0.58, 'tube').rotation.z = Math.PI / 2
-      piece(body, '#adb0ad', 0, 0.29, z, 0.33, 0.17, 0.33, 'tube').rotation.z = Math.PI / 2
-    }
-    piece(body, '#94241e', 0, 0.52, 0.4, 0.44, 0.41, 1, 'round')
-    piece(body, ink, 0, 0.73, 0.31, 0.43, 0.17, 1, 'round')
-    piece(body, ink, 0, 0.3, -0.14, 0.4, 0.12, 1.05)
-    piece(body, '#bd2920', 0, 0.68, -0.54, 0.44, 0.84, 0.31, 'round')
-    piece(body, ink, 0, 1.08, -0.55, 0.74, 0.08, 0.09)
-    piece(body, '#ff3030', 0, 0.63, 0.85, 0.31, 0.105, 0.078)
-    piece(body, white, 0, 0.495, 0.91, 0.24, 0.095, 0.02)
   }
   const shadow = new Mesh(
     new CylinderGeometry(0.42, 0.42, 0.01, 20),
     new MeshBasicMaterial({ color: 0x1a1721, transparent: true, opacity: 0.35 }),
   )
-  shadow.scale.z = rider ? 2 : 0.72
+  shadow.scale.z = 0.72
   root.add(shadow)
   return {
     root,
     pose: (phase: number, walking: boolean, near = false) => {
       const swing = walking ? Math.sin(phase) * 0.62 : 0
       body.position.y = Math.abs(swing) * 0.065
-      if (!rider)
-        legs.forEach((leg, i) => {
-          leg.rotation.x = i ? swing : -swing
-          leg.children[1].rotation.x = walking
-            ? Math.min(0, Math.cos(phase) * (i ? 1 : -1)) * 0.55
-            : 0
-          arms[i].rotation.x = -leg.rotation.x * 0.77
-          arms[i].rotation.z = near && i ? 2.45 + 0.23 * Math.sin(phase) : 0
-        })
+      legs.forEach((leg, i) => {
+        leg.rotation.x = i ? swing : -swing
+        leg.children[1].rotation.x = walking
+          ? Math.min(0, Math.cos(phase) * (i ? 1 : -1)) * 0.55
+          : 0
+        arms[i].rotation.x = -leg.rotation.x * 0.77
+        arms[i].rotation.z = near && i ? 2.45 + 0.23 * Math.sin(phase) : 0
+      })
     },
   }
 }
@@ -233,7 +206,7 @@ function storefront(name: string) {
   return g
 }
 export function actors(id: number, stop: Stop) {
-  const hero = person(id, ink),
+  const hero = id === 0 ? motorbike() : person(id, ink),
     npc = person(3, ['#39728c', '#ae4a32', '#ac6933', '#226a56'][stop.person.length % 4])
   const dispatch = id === 0 ? person(3, '#dc6330') : undefined
   const group = new Group()
@@ -255,12 +228,34 @@ export function actors(id: number, stop: Stop) {
       speed: number,
       time: number,
       picked: boolean,
+      ride?: RiderPose,
     ) {
-      const h = ground(x, z) + 0.18
+      const h = ground(x, z) + ('update' in hero ? 0.11 : 0.18)
       hero.root.position.set(x, h, z)
       hero.root.rotation.y = angle
-      phase += dt * speed * 2.7
-      hero.pose(phase, speed > 0.01)
+      if ('update' in hero) {
+        // Tilt with the sampled road grade so both contact patches stay planted.
+        const dx = Math.sin(angle) * 0.68,
+          dz = Math.cos(angle) * 0.68
+        const grade = Math.atan2(ground(x - dx, z - dz) - ground(x + dx, z + dz), 1.36)
+        hero.root.rotation.set(grade, angle, 0, 'YXZ')
+        hero.update(dt, speed, time, ride)
+      } else {
+        phase += dt * speed * 2.7
+        hero.pose(phase, speed > 0.01)
+      }
+      if (ride && dispatch) {
+        const visible = !!ride.hasGoal && Math.hypot(x - u, z - v) < 110
+        dispatch.root.visible = visible && !picked
+        npc.root.visible = visible && picked
+        if (visible) {
+          const customer = picked ? npc : dispatch
+          customer.root.position.set(u, ground(u, v) + 0.18, v)
+          customer.root.rotation.y = Math.atan2(u - x, v - z)
+          customer.pose(time * 5, false, Math.hypot(x - u, z - v) < 10)
+        }
+        return
+      }
       if (dispatch) {
         const dx = (stop.distance - 15) * Math.sin(stop.yaw),
           dz = (stop.distance - 15) * Math.cos(stop.yaw)

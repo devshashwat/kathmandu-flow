@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Made delivery riding the only playable role. Added a continuous 3D ride, streaming districts, a new motorbike, analog steering, a chase camera, a searchable zoomable map, 56 destinations, optional deliveries, discovery XP, tips and a local leaderboard for five-order shifts.
+
 - Replaced the postcard game with Kathmandu Stories, three playable characters, local save slots, NPC conversations and 18 street missions.
 - Released Kathmandu Quest, a seven-stop photo hunt with scoring, local postcards and a pedestrian city scene.
 

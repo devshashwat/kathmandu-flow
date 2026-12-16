@@ -1,0 +1,496 @@
+.km-radar,
+.km-radar button,
+.km-chart {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.km-radar button {
+  position: relative;
+  padding: 0;
+  margin: 0;
+  border: 3px solid #eff7efb5;
+  border-radius: 50%;
+  background: #203940;
+  box-shadow:
+    0 0 0 3px #0a1922c4,
+    0 8px 21px #0610145e;
+  overflow: hidden;
+  touch-action: manipulation;
+}
+.km-radar button::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow:
+    inset 0 0 0 3px #12283192,
+    inset 0 0 20px 4px #07191e75;
+  pointer-events: none;
+}
+.km-radar .km-chart {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+}
+.km-atlas[open] {
+  --km-ink: #10232b;
+  --km-sun: #ffce58;
+  --km-rule: #ffffff20;
+  --km-muted: #b4c7c9;
+  position: fixed;
+  inset: 0;
+  border: none;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  display: grid;
+  grid-template-columns: clamp(320px, 27vw, 405px) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  background: #11262f;
+  color: #f8f8ed;
+  overflow: hidden;
+  overscroll-behavior: none;
+  font-family: 'Instrument Sans Variable', 'Noto Sans Devanagari Variable', sans-serif;
+  line-height: 1.35;
+  color-scheme: dark;
+}
+.km-atlas::backdrop {
+  background: #10232b;
+}
+.km-atlas button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 48px;
+  min-height: 48px;
+  border: 0;
+  background: none;
+  color: inherit;
+  padding: 0;
+  gap: 9px;
+  border-radius: 12px;
+  font-weight: 650;
+  touch-action: manipulation;
+}
+.km-atlas button:disabled {
+  opacity: 0.45;
+}
+.km-atlas button:focus-visible,
+.km-atlas a:focus-visible,
+.km-radar button:focus-visible {
+  outline: 3px solid #ffce58;
+  outline-offset: -3px;
+}
+.km-toolbar {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid var(--km-rule);
+  padding: max(14px, env(safe-area-inset-top)) max(23px, env(safe-area-inset-right)) 14px
+    max(23px, env(safe-area-inset-left));
+  background: var(--km-ink);
+}
+.km-heading {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  color: var(--km-sun);
+}
+.km-heading h2 {
+  font-size: 26px;
+  letter-spacing: -0.04em;
+  color: #fafbec;
+  font-weight: 700;
+}
+.km-heading span {
+  border-left: 1px solid var(--km-rule);
+  color: var(--km-muted);
+  padding-left: 15px;
+  font-size: 17px;
+}
+.km-atlas .km-back,
+.km-atlas .km-set,
+.km-atlas .km-clear {
+  border: 1px solid #ffffff35;
+  background: #ffffff08;
+  padding: 10px 17px;
+  white-space: nowrap;
+  font-size: 15px;
+}
+.km-atlas .km-back svg {
+  color: var(--km-sun);
+}
+.km-directory {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 20px 0 0 max(0px, env(safe-area-inset-left));
+  border-right: 1px solid var(--km-rule);
+}
+.km-searchline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 18px;
+}
+.km-input {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--km-muted);
+  border: 1px solid #f4fffe32;
+  border-radius: 13px;
+  padding: 0 0 0 14px;
+  background: #213841;
+  min-height: 50px;
+}
+.km-input input {
+  user-select: text;
+  -webkit-user-select: text;
+  width: 100%;
+  min-width: 0;
+  height: 46px;
+  font-size: 16px;
+  color: #fff;
+  background: none;
+  border: none;
+  padding: 0;
+  outline: none;
+}
+.km-input input::placeholder {
+  color: #bdcdd0;
+}
+.km-input:focus-within {
+  border-color: var(--km-sun);
+}
+.km-browse {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.km-atlas .km-toggle {
+  display: none;
+}
+.km-subtitle {
+  font-size: 14px;
+  padding: 21px 20px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.km-subtitle strong {
+  font-weight: 650;
+}
+.km-subtitle span {
+  font-size: 13px;
+  color: var(--km-muted);
+}
+.km-results {
+  overflow: auto;
+  touch-action: pan-y;
+  min-height: 0;
+  overscroll-behavior: contain;
+  scrollbar-color: #3f5b61 transparent;
+  scrollbar-width: thin;
+  padding: 0 9px max(8px, env(safe-area-inset-bottom));
+}
+.km-none {
+  padding: 14px;
+  color: var(--km-muted);
+}
+.km-atlas .km-location {
+  width: 100%;
+  text-align: left;
+  justify-content: flex-start;
+  gap: 11px;
+  padding: 11px;
+}
+.km-location .km-name {
+  font-size: 15px;
+  flex: 1;
+}
+.km-distance {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--km-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.km-symbol {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  background: #a0c6c619;
+  border-radius: 11px;
+  color: #d5e3e5;
+}
+.km-symbol.km-visited {
+  background: #64edc315;
+  color: #70e5cf;
+}
+.km-symbol.km-shop {
+  background: #fb88791c;
+  color: #ffa88b;
+}
+.km-symbol.km-landmark {
+  background: #ffc95216;
+  color: #ffce58;
+}
+.km-atlas .km-location[aria-pressed='true'] {
+  background: #ffffff16;
+  box-shadow: inset 0 0 0 1px #ffffff24;
+}
+.km-geography {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+}
+.km-canvas {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 0;
+  background: #203940;
+}
+.km-canvas .km-chart {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  cursor: crosshair;
+}
+.km-canvas .km-chart:active {
+  cursor: grabbing;
+}
+.km-control-stack {
+  position: absolute;
+  top: 16px;
+  right: max(16px, env(safe-area-inset-right));
+  display: grid;
+  border-radius: 14px;
+  background: #0b1c24ea;
+  border: 1px solid #f3f9eb40;
+  box-shadow: 0 4px 16px #081a215c;
+}
+.km-control-stack button {
+  font-size: 25px;
+  font-weight: 500;
+}
+.km-control-stack button + button {
+  border-top: 1px solid var(--km-rule);
+  border-radius: 0;
+}
+.km-control-stack button:last-child {
+  border-radius: 0 0 14px 14px;
+  color: #70e5cf;
+}
+.km-attribution {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 22px max(14px, env(safe-area-inset-right)) 10px max(14px, env(safe-area-inset-left));
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  background: linear-gradient(transparent, #08202bda);
+  pointer-events: none;
+  font-size: 12px;
+  color: #e6eeea;
+}
+.km-attribution a {
+  color: #e6eeea;
+  pointer-events: auto;
+}
+.km-scale {
+  text-align: center;
+  border-bottom: 2px solid #ecf3ec;
+  padding-bottom: 3px;
+  white-space: nowrap;
+}
+.km-target {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 18px max(20px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) 20px;
+  background: var(--km-ink);
+  border-top: 1px solid var(--km-rule);
+}
+.km-copy {
+  flex: 1;
+}
+.km-copy strong {
+  font-size: 17px;
+  font-weight: 700;
+}
+.km-copy p {
+  font-size: 14px;
+  color: var(--km-muted);
+  margin-top: 4px;
+}
+.km-atlas .km-set {
+  background: var(--km-sun);
+  color: var(--km-ink);
+}
+.km-atlas .km-set:focus-visible {
+  outline-color: #10232b;
+}
+@media (hover: hover) {
+  .km-atlas button:hover:not(:disabled) {
+    background: #ffffff16;
+  }
+  .km-atlas .km-set:hover:not(:disabled) {
+    background: #ffe192;
+  }
+  .km-radar button:hover {
+    border-color: #ffce58;
+  }
+}
+@media (max-width: 860px) and (orientation: portrait), (max-width: 640px) {
+  .km-atlas[open] {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  .km-toolbar {
+    padding: max(9px, env(safe-area-inset-top)) 14px 9px;
+  }
+  .km-heading {
+    gap: 8px;
+  }
+  .km-heading h2 {
+    font-size: 21px;
+  }
+  .km-heading span {
+    display: none;
+  }
+  .km-atlas .km-back {
+    font-size: 14px;
+    padding: 8px 12px;
+  }
+  .km-directory {
+    grid-row: 3;
+    padding: 0 0 max(10px, env(safe-area-inset-bottom));
+    background: var(--km-ink);
+    border: 0;
+  }
+  .km-searchline {
+    padding: 0 14px;
+    gap: 6px;
+  }
+  .km-atlas .km-toggle {
+    display: flex;
+    border: 1px solid var(--km-rule);
+  }
+  .km-directory:not(.km-expanded) .km-toggle svg {
+    transform: rotate(180deg);
+  }
+  .km-directory:not(.km-expanded) .km-browse {
+    display: none;
+  }
+  .km-browse {
+    max-height: 34dvh;
+  }
+  .km-subtitle {
+    padding: 13px 18px 5px;
+  }
+  .km-target {
+    padding: 12px 14px;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .km-copy {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .km-copy strong {
+    font-size: 16px;
+  }
+  .km-copy p {
+    font-size: 13px;
+  }
+  .km-atlas .km-set,
+  .km-atlas .km-clear {
+    font-size: 14px;
+    padding: 8px 10px;
+  }
+  .km-control-stack {
+    right: 9px;
+    top: 10px;
+  }
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  .km-atlas[open] {
+    grid-template-columns: clamp(254px, 34vw, 330px) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .km-toolbar {
+    padding-block: 4px;
+  }
+  .km-heading h2 {
+    font-size: 20px;
+  }
+  .km-directory {
+    grid-row: 2;
+    padding-top: 9px;
+  }
+  .km-searchline {
+    padding: 0 10px;
+  }
+  .km-directory:not(.km-expanded) .km-browse {
+    display: flex;
+    max-height: none;
+  }
+  .km-atlas .km-toggle {
+    display: none;
+  }
+  .km-subtitle {
+    padding: 9px 13px 6px;
+  }
+  .km-target {
+    padding: 7px max(10px, env(safe-area-inset-right)) max(7px, env(safe-area-inset-bottom)) 10px;
+    gap: 6px;
+    flex-wrap: nowrap;
+  }
+  .km-copy {
+    min-width: 0;
+  }
+  .km-copy strong {
+    font-size: 15px;
+  }
+  .km-copy p {
+    font-size: 13px;
+    margin: 1px 0;
+  }
+  .km-atlas .km-set,
+  .km-atlas .km-clear {
+    font-size: 13px;
+    padding: 8px;
+  }
+}
+@media (max-height: 570px) {
+  .km-control-stack {
+    top: 7px;
+    grid-template-columns: 48px 48px;
+  }
+  .km-control-stack button + button {
+    border-top: none;
+  }
+  .km-control-stack button:nth-child(even) {
+    border-left: 1px solid var(--km-rule);
+  }
+  .km-control-stack button:nth-child(n + 3) {
+    border-top: 1px solid var(--km-rule);
+  }
+}

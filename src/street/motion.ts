@@ -62,16 +62,19 @@ export function movingScene(
   closed?: string,
   ground: (x: number, z: number) => number = () => 0,
   origin?: Point,
+  ride = false,
 ) {
   const group = new Group()
   const byId = new Map(edges.map((e) => [e.id, e]))
 
   const body = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide })
   const dummy = new Object3D()
-  const vehicles = (import.meta.env.DEV && edges.length ? fleet() : []).map((geometry) => {
-    geometry.computeBoundingBox()
-    return new InstancedMesh(geometry, body, maxVehiclesPerStyle)
-  })
+  const vehicles = (ride || (import.meta.env.DEV && edges.length) ? fleet() : []).map(
+    (geometry) => {
+      geometry.computeBoundingBox()
+      return new InstancedMesh(geometry, body, maxVehiclesPerStyle)
+    },
+  )
   const birds = [-1, 1].map((sign) => {
     const b = new Batch()
     b.quad(
@@ -139,17 +142,22 @@ export function movingScene(
     if (!vehicles.length || s.road.id === closed) continue
     for (const [index, id] of s.road.flowEdgeIds.entries()) {
       const e = byId.get(id)
-      if (!e?.travelTimeSeconds || e.closed || e.flowPcuPerHour < 1) continue
+      // Ambient game vehicles use an illustrative cadence, independent of
+      // the optional traffic-model assignments in the archived playground.
+      if (!ride && (!e?.travelTimeSeconds || e.closed || e.flowPcuPerHour < 1)) continue
       const random = rng((s.road.osmWayId ?? 332) * 17 + index * 8849)
       const reverse = index === 1
       const count =
         s.road.direction === 'one-way' ? s.laneCount : Math.max(1, Math.floor(s.laneCount / 2))
       for (let lane = 0; lane < count; lane++) {
         const offset = (reverse ? -1 : 1) * (((lane + 0.5) * s.width) / s.laneCount - s.width / 2)
-        const amount = Math.min(
-          Math.floor(s.length / 7),
-          Math.max(1, Math.round((e.flowPcuPerHour * e.travelTimeSeconds) / 3600 / count)),
-        )
+        const amount = ride
+          ? Math.round(s.length / (62 + 22 * random()))
+          : Math.min(
+              Math.floor(s.length / 7),
+              Math.max(1, Math.round((e!.flowPcuPerHour * e!.travelTimeSeconds!) / 3600 / count)),
+            )
+        if (!amount) continue
         const gap = s.length / amount
         const cars = Array.from({ length: amount }, (_, j) => {
           const model = chooseVehicle(random, gap, lane)
@@ -164,7 +172,9 @@ export function movingScene(
           cars,
           offset,
           reverse,
-          speed: (s.length / e.travelTimeSeconds) * (0.92 + lane * 0.08),
+          speed: ride
+            ? Math.min(12, s.road.speedKph / 3.6) * (0.68 + random() * 0.26)
+            : (s.length / e!.travelTimeSeconds!) * (0.92 + lane * 0.08),
           start: random() * s.length,
         })
       }
@@ -215,12 +225,14 @@ export function movingScene(
   }
   const traffic = lanes,
     sidewalk = walkers
-  function update(time: number) {
+  function update(time: number, rider?: Point, lens?: Point) {
+    const [rx, rz] = rider ?? [0, 0]
     for (const actor of actors) actor.count = 0
     for (const { s, model, start, speed, offset } of sidewalk) {
       const p = s.at((((start + time * speed) % s.length) + s.length) % s.length, offset)
       const mesh = people[model]
-      if (mesh.count >= maxPeoplePerStyle || p.x ** 2 + p.z ** 2 > 175 ** 2) continue
+      if (mesh.count >= maxPeoplePerStyle || (p.x - rx) ** 2 + (p.z - rz) ** 2 > 148 ** 2) continue
+      if (rider && Math.hypot(p.x - rx, p.z - rz) < 1.15) continue
       const stride = Math.sin((time * Math.abs(speed) + start) * 4.48)
       const y = ground(p.x, p.z) + 0.205
       const yaw = -p.angle + (speed < 0 ? Math.PI : 0)
@@ -256,10 +268,35 @@ export function movingScene(
         const head = s.at(distance + 1.6)
         const tail = s.at(distance - 1.6)
         const a = Math.atan2(head.z - tail.z, head.x - tail.x)
-        const lateral = offset + car.bias
-        const x = (head.x + tail.x) * 0.5 - Math.sin(a) * lateral
-        const z = (head.z + tail.z) * 0.5 + Math.cos(a) * lateral
-        if (x * x + z * z > 370 ** 2) continue
+        let lateral = offset + car.bias
+        const mx = (head.x + tail.x) * 0.5,
+          mz = (head.z + tail.z) * 0.5
+        if ((mx - rx) ** 2 + (mz - rz) ** 2 > (ride ? 185 : 370) ** 2) continue
+        if (rider) {
+          // Ease sideways to pass the scooter on either side of the carriageway.
+          const delta = -(rx - mx) * Math.sin(a) + (rz - mz) * Math.cos(a)
+          const gap = (rx - mx) * Math.cos(a) + (rz - mz) * Math.sin(a)
+          const width = model.geometry.boundingBox!.max.z
+          const t = Math.min(1, Math.max(0, (18 - Math.abs(gap)) / 12))
+          const shift = Math.max(0, width + 1 - Math.abs(lateral - delta))
+          const sgn = lateral > delta ? 1 : -1
+          const max = s.width / 2 - width - 0.15
+          lateral = Math.max(-max, Math.min(max, lateral + shift * sgn * t * t * (3 - 2 * t)))
+        }
+        const x = mx - Math.sin(a) * lateral
+        const z = mz + Math.cos(a) * lateral
+        // Hide only vehicles that would surround the camera or cross the rider.
+        if (rider && lens) {
+          const box = model.geometry.boundingBox!
+          const clip = (cx: number, cz: number) =>
+            Math.abs((x - cx) * Math.cos(a) + (z - cz) * Math.sin(a)) < box.max.x + 0.71 &&
+            Math.abs(-(x - cx) * Math.sin(a) + (z - cz) * Math.cos(a)) < box.max.z + 0.47
+          if (
+            clip(rx, rz) ||
+            (box.max.y > 1.8 && (clip(...lens) || clip((lens[0] + rx) / 2, (lens[1] + rz) / 2)))
+          )
+            continue
+        }
         const yaw = -a + (reverse ? Math.PI : 0)
         const dx = Math.cos(yaw)
         const dz = -Math.sin(yaw)
