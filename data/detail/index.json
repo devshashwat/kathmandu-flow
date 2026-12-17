@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-17T16:39:29Z",
+  "source": "OpenStreetMap",
+  "sourceUrl": "https://download.geofabrik.de/asia/nepal.html",
+  "sourceSnapshot": "2026-12-07T21:21:35Z",
+  "sourceSha256": "fcfefbe5ae10dbb62c828a4151a9494ca639d46b3ee42be0d23caf633b13c840",
+  "license": "ODbL-1.0",
+  "networkVersion": "kmc-osm-20261207-v1",
+  "generator": "tools/data/scripts/prepare_detail.py",
+  "bounds": [
+    85.277144,
+    27.6672,
+    85.373126,
+    27.750003
+  ],
+  "origin": [
+    85.32,
+    27.71
+  ],
+  "features": {
+    "busStop": 119,
+    "crossing": 374,
+    "signal": 38,
+    "gate": 148,
+    "bollard": 8,
+    "tap": 133,
+    "bench": 64,
+    "lamp": 171,
+    "tree": 241,
+    "bikeParking": 45,
+    "steps": 190,
+    "wall": 194,
+    "fence": 26,
+    "hedge": 26
+  },
+  "file": "street.json",
+  "bytes": 78700,
+  "sha256": "bfad6e03e12ccc777ac403a9b39783a69500a54d9b15bc9678c0a88d956f70cc"
+}

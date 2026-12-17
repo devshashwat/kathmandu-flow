@@ -2,6 +2,8 @@
 
 ## Bundled snapshot
 
+The [street detail layer](MAP_DETAILS.md) adds mapped roadside objects and boundaries from the same Nepal extract as the street graph. Its source record includes counts, bounds, processing steps and checksums.
+
 | Asset                                      | Source and date                                                                                             | License and role                                                                                                     |
 | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | Directed arterial graph and street context | OpenStreetMap contributors via Geofabrik's Nepal PBF, replication sequence `4516` at `2026-12-07T21:21:35Z` | ODbL 1.0. Road geometry, topology, names and tags.                                                                   |
