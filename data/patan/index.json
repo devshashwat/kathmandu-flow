@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "source": "OpenStreetMap",
+  "sourceSnapshot": "2026-12-07T21:21:35Z",
+  "sourceSha256": "fcfefbe5ae10dbb62c828a4151a9494ca639d46b3ee42be0d23caf633b13c840",
+  "license": "ODbL-1.0",
+  "generatedAt": "2026-12-17T12:28:33Z",
+  "generator": "tools/data/scripts/prepare_patan.py",
+  "bounds": [
+    85.302,
+    27.6672,
+    85.339,
+    27.694
+  ],
+  "alleyWindows": [
+    [
+      85.318,
+      27.671,
+      85.331,
+      27.68
+    ],
+    [
+      85.305,
+      27.701,
+      85.316,
+      27.7112
+    ]
+  ],
+  "features": {
+    "local": 559,
+    "lane": 486,
+    "building": 18606,
+    "garden": 172
+  },
+  "streets": 640,
+  "roadFile": "src/street/patan.json",
+  "roadSHA256": "b61fccbacc4fe852be4de97fa1aaab4d859ac09ac4ea1330b3c35cc687a51442",
+  "sha256": {
+    "15/24148/13758.pbf": "32e305b1911940cb27b55700431d9c7946cb7385517a18f4f1f201392cbe269c",
+    "15/24148/13759.pbf": "c98a8a5b7d3a2338b86df3d9c67ed6d08db273c320e3a45d15409edfdc667646",
+    "15/24148/13760.pbf": "7a05fbc136ccdda4d761735842afbf484971e0eba6bce279c6e52978ab6c5f23",
+    "15/24148/13761.pbf": "bc90aa60aa973f157c29c89247386148cc0cd2ce0878560e345bd97dce4f9f9d",
+    "15/24149/13759.pbf": "074710ab9b43bd8d40e324dd1c6a84a2a05f335c133f3ed1c0041da36db57572",
+    "15/24149/13760.pbf": "c3eac5ee5ca48d142c1b79c0ecee45d49807bfcb250eab2114cd732ac985c6fe",
+    "15/24149/13761.pbf": "54f8d778ecaadf0d6c9b34190800f0a2f3e2ec33b7bb3d7cdfd368eb78dd0915",
+    "15/24150/13759.pbf": "a594c6719263ef3aa06d7eed005d0be85e5499d6de1191357500c3bef513e2b5",
+    "15/24150/13760.pbf": "7aa562d53eec33112348494176413b809d4a0f6d6f5309aee288fa7783e8cf94",
+    "15/24150/13761.pbf": "2328bcd7e28455bbd142fab69186e8841525f7a11aa1cad7b2aeb05d468ad90d",
+    "15/24151/13760.pbf": "9219121e995ac154056ac8ab400fba0f0a8110b965db2636e2f90966731998df",
+    "15/24151/13761.pbf": "4c2c49f6f1b492f7ae95fe1c28e13547ec6ffaf1a6e2661349baedc45f02fde0",
+    "15/24152/13760.pbf": "e4d3c5e0e008ba21a3318d6b7e391b2348e36e33aa7d7746ad9c0c87ead153cd",
+    "15/24152/13761.pbf": "a709c784a93b7ba37c856620f1feb467316549680481c03f2a5871187e98a3a6"
+  }
+}
