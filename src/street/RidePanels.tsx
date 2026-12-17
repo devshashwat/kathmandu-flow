@@ -1,3 +1,4 @@
+import { fallLimit } from './impact'
 import { SoundButtons } from './StartRide'
 import { address, restaurants } from './deliverySites'
 import { useEffect, useRef, useState } from 'react'
@@ -158,7 +159,8 @@ function Menu({ s }: { s: Session }) {
   return (
     <>
       <p>
-        {p.total} delivered · {fare(p.money)} · {meters(p.distance)} ridden
+        {p.total} delivered · {fare(p.money)} · {meters(p.distance)} ridden · {s.crashes}/
+        {fallLimit} falls
       </p>
       <button className="honey" onClick={() => s.back()}>
         Resume ride
@@ -210,6 +212,20 @@ function Settings({ s }: { s: Session }) {
           <b>{meters(p.distance)}</b>Distance
         </div>
       </div>
+      <label className="engine-level">
+        <span>Bike volume</span>
+        <input
+          type="range"
+          min="0"
+          max="100"
+          step="5"
+          value={s.sound.engineVolume}
+          aria-label="Bike volume"
+          aria-valuetext={s.sound.engineVolume + '%'}
+          onChange={(event) => s.engineLevel(event.currentTarget.valueAsNumber)}
+        />
+        <output>{s.sound.engineVolume}%</output>
+      </label>
       <SoundButtons s={s} />
       <div className="panel-buttons">
         <button onClick={() => s.open('orders')}>
@@ -300,7 +316,8 @@ function Help({ s }: { s: Session }) {
           <p>
             A fall breaks your streak. A pedestrian crash costs रु 100 and adds 18 seconds to your
             order. Other crashes cost रु 50 and 10 seconds. Unpaid repairs come out of the next
-            delivery.
+            delivery. After five falls, traffic police stop you for a Ma Pa Se check and the ride
+            ends.
           </p>
         </div>
         <div>

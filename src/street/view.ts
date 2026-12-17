@@ -1,3 +1,4 @@
+import { trafficStop } from './trafficStop'
 import { entrances } from './deliverySites'
 import { streetFronts } from './curbs'
 import { consequence, collapse, type Spill, type Hit } from './impact'
@@ -57,6 +58,8 @@ export function createView(
 ) {
   const ride = game?.ride
   const bikeMotion = atRest()
+  let officer: ReturnType<typeof trafficStop> | undefined
+  let stopSeconds = 0
   let spill: Spill | undefined,
     immunity = 0,
     struckGoal = false
@@ -73,6 +76,15 @@ export function createView(
       orbit = look = 0
     }
     ride.impact(kind, velocity)
+    if (ride.trafficStop && spill) {
+      officer = trafficStop(
+        (u, v) => colliders.blocked(u, v) || !!fronts?.blocked(u, v),
+        spill.side,
+      )
+      moving.add(officer.group)
+      zoom = 1
+      curbLook = orbit = look = 0
+    }
   }
   let colliders = walls([])
   const guide = ride ? roadGuide() : undefined
@@ -104,8 +116,11 @@ export function createView(
   let turn = 0,
     heading = 0
   function destination(): Point {
-    if (ride)
-      return ride.goal ? [ride.goal[0] - worldOrigin[0], ride.goal[1] - worldOrigin[1]] : [x, z]
+    if (ride) {
+      // Keep an impacted customer in the scene after navigation has stopped.
+      const point = ride.goal ?? (struckGoal ? ride.handoff?.site.curb : undefined)
+      return point ? [point[0] - worldOrigin[0], point[1] - worldOrigin[1]] : [x, z]
+    }
     if (!game) return anchor
     const { target, yaw, distance } = game.stop
     const back = game.id === 0 && !game.picked ? distance - 15 : 0
@@ -299,8 +314,13 @@ export function createView(
     const velocity = Math.abs(bikeMotion.speed)
     const portrait = width < height
     const down = spill ? collapse(spill.age) : 0
-    const desired = (4.7 + down * 1.2 + (reduced ? 0 : velocity * 0.027)) / zoom
-    const a = viewYaw + orbit + curbLook + (ride.lookBack ? Math.PI : 0)
+    const desired = officer ? 6.8 : (4.7 + down * 1.2 + (reduced ? 0 : velocity * 0.027)) / zoom
+    let a = viewYaw + orbit + curbLook + (ride.lookBack ? Math.PI : 0)
+    if (officer) {
+      const approach = officer.group.position
+      const delta = wrapAngle(Math.atan2(x - approach.x, z - approach.z) - viewYaw)
+      a = viewYaw + delta * Math.min(1, stopSeconds * 1.7) * 0.88
+    }
     const limit = colliders.cameraRange(x, z, a, desired)
     boom = Math.min(limit, boom + (limit - boom) * (1 - Math.exp(-dt * 6.5)))
     const cx = x + boom * Math.sin(a),
@@ -400,8 +420,15 @@ export function createView(
         immunity = Math.max(0, immunity - dt)
         if (spill) {
           dirty = true
-          spill.age += dt
-          if (spill.age >= 3.3) {
+          if (officer) {
+            // Keep the bike down until a new game. Use a separate clock for
+            // the officer so a slow renderer won't delay the restart screen.
+            const before = stopSeconds
+            stopSeconds += previous ? Math.min(0.6, (now - previous) / 1000) : 0
+            spill.age = Math.min(1.8, stopSeconds)
+            if (before < 1.3 && stopSeconds >= 1.3) ride.officerArrived()
+          } else spill.age += dt
+          if (!officer && spill.age >= 3.3) {
             spill = undefined
             ride.recovering = false
             struckGoal = false
@@ -488,6 +515,7 @@ export function createView(
       const y = ground(x, z)
       camera.aspect = width / height
       if (ride) {
+        officer?.update(x, z, heading, ground, stopSeconds)
         rideCamera(y, dt)
         fronts?.update(x, z, worldOrigin, ground, ride.handoff)
         guide?.update(ride.route, ride.goal, worldOrigin, ground)
@@ -555,7 +583,7 @@ export function createView(
             steering: bikeMotion.steering,
             variant: ride.handoff?.variant,
             brake: bikeMotion.braking,
-            hasGoal: !!ride.handoff,
+            hasGoal: !!ride.handoff && (!officer || struckGoal),
           }
         : undefined,
     )
@@ -569,7 +597,8 @@ export function createView(
     renderer.clear()
     renderer.render(composite, camera)
     renderer.render(moving, camera)
-    if (!paused) wake()
+    if (officer && stopSeconds >= 4 && !paused) ride?.finishStop()
+    else if (!paused) wake()
   }
   function wake() {
     if (!request && !disposed) request = requestAnimationFrame(render)
@@ -715,6 +744,7 @@ export function createView(
     moved = points.size > 1 ? 10 : 0
   }
   function adjust(factor: number, rotation = 0) {
+    if (officer) return
     if (ride) {
       zoom = Math.max(0.39, Math.min(1.52, zoom * factor))
       orbit = wrapAngle(orbit + rotation)
@@ -834,6 +864,7 @@ export function createView(
       removeMotion()
       terrain?.forEach((part) => part.geometry.dispose())
       stream?.stop()
+      officer?.dispose()
       fronts?.dispose()
       guide?.dispose()
       cast?.dispose()

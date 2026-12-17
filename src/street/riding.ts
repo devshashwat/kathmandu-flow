@@ -11,6 +11,9 @@ export type Ride = {
   impact: (kind: import('./impact').Hit, speed: number) => void
   ambience: (cars: number, walkers: number) => void
   recovering?: boolean
+  trafficStop?: boolean
+  officerArrived: () => void
+  finishStop: () => void
   goal?: Point
   handoff?: import('./deliverySites').Handoff
   position?: Position

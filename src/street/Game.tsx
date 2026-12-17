@@ -1,3 +1,4 @@
+import { fallLimit } from './impact'
 import { restaurants, address } from './deliverySites'
 import { StartRide } from './StartRide'
 import { valleyRoads } from './navigation'
@@ -135,6 +136,36 @@ function JobHud({ s }: { s: Session }) {
   )
 }
 
+function Checkpoint({ s }: { s: Session }) {
+  const restart = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (s.gameOver) restart.current?.focus({ preventScroll: true })
+  }, [s.gameOver])
+  return (
+    <section className="traffic-stop" aria-live="polite" aria-label="Traffic police">
+      <div className="police-call">
+        <span>Traffic police</span>
+        <strong lang="ne">मापसे जाँच</strong>
+      </div>
+      <div className="stop-result">
+        {s.gameOver ? (
+          <>
+            <h2>Game over</h2>
+            <p>Too many accidents. Traffic police have stopped you for a Ma Pa Se breath test.</p>
+            <small>
+              {s.crashes} falls · {s.profile.total} delivered · {meters(s.profile.distance)} ridden
+            </small>
+            <button ref={restart} className="honey" onClick={() => s.restart()}>
+              Restart game
+            </button>
+          </>
+        ) : (
+          <p>Five falls. Pull over for a Ma Pa Se check.</p>
+        )}
+      </div>
+    </section>
+  )
+}
 function Rider({ roads, restart }: { roads: Road[]; restart: () => void }) {
   const [s] = useState(() => new Session(roads))
   const [, draw] = useReducer((v) => v + 1, 0)
@@ -224,7 +255,8 @@ function Rider({ roads, restart }: { roads: Road[]; restart: () => void }) {
         </div>
       </div>
       {!s.ready && <Loading failed={failure} retry={() => location.reload()} />}
-      {s.ready && (
+      {s.ready && s.ride.trafficStop && <Checkpoint s={s} />}
+      {s.ready && !s.ride.trafficStop && (
         <>
           <div className="ride-vignette" />
           <div className="ride-hud" hidden={full}>
@@ -329,6 +361,12 @@ function Rider({ roads, restart }: { roads: Road[]; restart: () => void }) {
               </button>
             )}
             <div className="ride-notifications" aria-live="polite">
+              {s.ride.recovering && s.crashes > 0 && (
+                <span className="fall-count">
+                  {s.crashes} / {fallLimit} falls
+                  {s.crashes === fallLimit - 1 ? ' · Next fall ends the ride' : ''}
+                </span>
+              )}
               {(s.announcement || s.ride.recovering) && (
                 <span>{s.announcement || 'Getting back on the bike…'}</span>
               )}

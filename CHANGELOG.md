@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Simplified the opening and loading screens. Softened the bike engine, added a separate engine volume setting and mixed short Nepali voice clips into nearby street activity.
+- Added a warning after four falls and a traffic police Ma Pa Se check on the fifth. The ride ends until the player restarts.
+
 - Start in Delivery or Explore at one of six locations. Simplified the pause menu and added a sound test, audio recovery and a louder mix for small speakers.
 - Moved handoffs from traffic lanes to curbside restaurant counters and numbered residential gates. Every delivery now spans at least 1.25 km. The rider camera turns toward nearby handoffs when slowing down.
 - Added rider suspension and steering animation, walking and waiting gestures, recessed storefronts, carved windows, street signs and worn road surfaces.

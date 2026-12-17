@@ -1,4 +1,4 @@
-import { consequence, type Hit } from './impact'
+import { fallLimit, consequence, type Hit } from './impact'
 import type { Road } from '../data'
 import type { Position } from './stories'
 import { startPosition, type StartId } from './deliverySites'
@@ -93,8 +93,10 @@ export class Session {
   private lastSound = false
   private nextOffer = 0
   crashes = 0
+  gameOver = false
   private throttle = false
   private crash(kind: Hit, velocity: number) {
+    if (this.ride.trafficStop) return
     const { hard, fee, delay } = consequence(kind, velocity)
     if (this.profile.sound) this.sound.crash(hard)
     if (!hard) return
@@ -106,13 +108,29 @@ export class Session {
     p.money -= paid
     p.repairs = (p.repairs ?? 0) + fee - paid
     if (p.active) p.active.seconds += delay
-    this.toast(
-      (kind === 'pedestrian' ? 'Pedestrian hit' : kind === 'vehicle' ? 'Collision' : 'Bike down') +
-        ' · ' +
-        fare(fee) +
-        ' repair' +
-        (p.active ? ' · +' + delay + 's' : ''),
-    )
+    if (this.crashes >= fallLimit) {
+      this.ride.trafficStop = true
+      this.ride.recovering = true
+      this.nextOffer = 0
+      this.speed = 0
+      clearTimeout(this.noticeTimer)
+      this.announcement = ''
+      this.ride.route = undefined
+      this.ride.goal = undefined
+      this.mix()
+      this.render()
+    } else
+      this.toast(
+        (kind === 'pedestrian'
+          ? 'Pedestrian hit'
+          : kind === 'vehicle'
+            ? 'Collision'
+            : 'Bike down') +
+          ' · ' +
+          fare(fee) +
+          ' repair' +
+          (p.active ? ' · +' + delay + 's' : ''),
+      )
     if (!this.reduced) navigator.vibrate?.([90, 50, 150])
   }
   unlock() {
@@ -137,6 +155,8 @@ export class Session {
   constructor(roads: Road[]) {
     this.nav = createNavigation(roads)
     try {
+      const volume = localStorage.getItem(key + '.engine')
+      if (volume !== null) this.sound.setEngineVolume(Number(volume))
       const prior = restore(
         localStorage.getItem(key + '.scores') ?? localStorage.getItem(key),
         this.nav.stops,
@@ -154,6 +174,14 @@ export class Session {
       position: this.profile.pos,
       paused: true,
       brake: false,
+      officerArrived: () => {
+        if (this.ride.trafficStop && this.profile.sound) this.sound.police()
+      },
+      finishStop: () => {
+        if (!this.ride.trafficStop || this.gameOver) return
+        this.gameOver = true
+        this.sync()
+      },
       impact: (kind, speed) => this.crash(kind, speed),
       ambience: (cars, people) => this.sound.ambient(cars, people),
       report: (pos, speed) => this.report(pos, speed),
@@ -193,6 +221,7 @@ export class Session {
     this.ride.route = route
   }
   clock() {
+    if (this.ride.trafficStop) return
     const now = performance.now()
     if (this.nextOffer && now > this.nextOffer && !this.ride.paused && !this.goal) {
       this.nextOffer = 0
@@ -208,6 +237,7 @@ export class Session {
     this.lastTick = now
   }
   private report(pos: Position, speed: number) {
+    if (this.ride.trafficStop) return
     const now = performance.now(),
       p = this.profile
     const stopped = speed === 0 && this.speed !== 0
@@ -271,6 +301,7 @@ export class Session {
         .slice(0, 50)
       this.profile.scores = scores
       localStorage.setItem(key + '.scores', JSON.stringify({ ...freshRide(), scores }))
+      localStorage.setItem(key + '.engine', String(this.sound.engineVolume))
       localStorage.setItem(key + '.mute', this.profile.sound ? '0' : '1')
       this.saving = true
     } catch {
@@ -278,7 +309,7 @@ export class Session {
     }
   }
   sync() {
-    const idle = this.screen !== 'ride' || !this.ready || document.hidden
+    const idle = this.gameOver || this.screen !== 'ride' || !this.ready || document.hidden
     this.clock()
     this.ride.paused = idle
     this.lastTick = performance.now()
@@ -294,7 +325,7 @@ export class Session {
     this.onRestart()
   }
   open(page: Page) {
-    if (this.screen === 'ended') return
+    if (this.ride.trafficStop || this.screen === 'ended') return
     if (page === 'orders' && this.profile.sound) this.sound.phone()
     if (!this.ready) return
     this.screen = page
@@ -415,6 +446,11 @@ export class Session {
       this.sound.cue(reward)
     }
     if (!this.reduced) navigator.vibrate?.(reward ? [45, 50, 45] : 30)
+  }
+  engineLevel(value: number) {
+    this.sound.setEngineVolume(value)
+    this.save()
+    this.render()
   }
   toggleSound() {
     this.profile.sound = !this.profile.sound

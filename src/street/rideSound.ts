@@ -14,6 +14,51 @@ export class RideSound {
   private nextBird = 0
   private nextTraffic = 0
   private nextVoice = 0
+  private voiceIndex = Math.floor(Math.random() * 6)
+  private speech?: AudioBufferSourceNode
+  private clips = new Map<string, AudioBuffer>()
+  private spokenToPolice = false
+  private engine?: GainNode
+  engineVolume = 40
+  setEngineVolume(percent: number) {
+    if (!Number.isFinite(percent)) return
+    this.engineVolume = Math.min(100, Math.max(0, percent))
+    if (this.c) this.engine?.gain.setTargetAtTime(this.engineVolume / 100, this.c.currentTime, 0.04)
+  }
+  private loadVoices(c: AudioContext) {
+    // Local short clips. A slow or missing clip never stalls the ride.
+    const names = ['police', '1', '2', '3', '4', '5', '6']
+    for (const name of names) {
+      void fetch('./street/voices/' + name + '.mp3')
+        .then(async (response) => {
+          if (!response.ok || c !== this.c) return
+          const clip = await c.decodeAudioData(await response.arrayBuffer())
+          if (this.c === c) this.clips.set(name, clip)
+        })
+        .catch(() => {})
+    }
+  }
+  private speak(name: string, gain: number) {
+    const c = this.c,
+      clip = this.clips.get(name)
+    if (!c || !clip || this.status !== 'running' || !this.master) return
+    this.speech?.stop()
+    const source = c.createBufferSource(),
+      level = c.createGain()
+    this.speech = source
+    source.buffer = clip
+    level.gain.value = gain
+    source.connect(level).connect(this.master)
+    source.onended = () => {
+      if (this.speech === source) this.speech = undefined
+    }
+    source.start()
+  }
+  police() {
+    if (this.spokenToPolice) return
+    this.spokenToPolice = true
+    this.speak('police', 0.85)
+  }
   private lastSpeed = 0
   private throttle = false
   private muted = false
@@ -52,6 +97,7 @@ export class RideSound {
         this.playback(true)
         const c = (this.c = new AudioContext())
         this.build(c)
+        this.loadVoices(c)
         c.onstatechange = () => this.onChange?.()
         this.failed = false
         // The ride may already have started before its first input.
@@ -80,23 +126,23 @@ export class RideSound {
     limiter.curve = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh((i - 512) / 512))
     master.connect(limiter).connect(c.destination)
 
-    // Firing pulses with energy in the upper harmonics. A plain bass saw
-    // through a 260 Hz low-pass was almost inaudible on small phone speakers.
+    // Roll off higher overtones while retaining a few harmonics for small speakers.
+    const engine = (this.engine = c.createGain())
+    engine.gain.value = this.engineVolume / 100
+    engine.connect(master)
     const motor = (this.motor = c.createOscillator())
-    const harmonics = new Float32Array([
-      0, 0.75, 0.48, 0.66, 0.38, 0.75, 0.25, 0.53, 0.13, 0.48, 0.22, 0.16, 0.31,
-    ])
+    const harmonics = new Float32Array([0, 1, 0.53, 0.32, 0.25, 0.26, 0.2, 0.14, 0.08, 0.04, 0.02])
     motor.setPeriodicWave(c.createPeriodicWave(new Float32Array(harmonics.length), harmonics))
     const wobble = c.createOscillator(),
       variation = c.createGain()
-    wobble.frequency.value = 6.3
-    variation.gain.value = 1.3
+    wobble.frequency.value = 2.7
+    variation.gain.value = 0.48
     wobble.connect(variation).connect(motor.frequency)
     wobble.start()
-    motor.frequency.value = 62
+    motor.frequency.value = 57
     this.gain = c.createGain()
     this.gain.gain.value = 0
-    motor.connect(this.gain).connect(master)
+    motor.connect(this.gain).connect(engine)
     motor.start()
     const noise = (this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate))
     const data = noise.getChannelData(0)
@@ -156,29 +202,29 @@ export class RideSound {
     b.stop(t + length)
   }
   update(kmh: number, enabled: boolean, braking = false, throttle = false) {
+    if (!enabled && this.running) this.speech?.stop()
     this.running = enabled
     const speed = Math.min(Math.abs(kmh), 90)
-    const previousSpeed = this.lastSpeed,
-      previousBrake = this.brake
+    const previousBrake = this.brake
     this.lastSpeed = speed
     this.brake = braking
     this.throttle = throttle
     const c = this.c
     if (!c) return
-    const revs = 62 + speed * 0.75 + (speed % 23) * 1.75 + (throttle ? 19 : 0)
-    this.motor?.frequency.setTargetAtTime(revs, c.currentTime, 0.095)
+    // Smooth gear transitions so hovering near a shift point doesn't buzz.
+    const gearDrop = (at: number) => 7 * (1 + Math.tanh((speed - at) * 0.48))
+    const revs = 57 + speed * 1.17 - gearDrop(24) - gearDrop(47) - gearDrop(66) + (throttle ? 8 : 0)
+    this.motor?.frequency.setTargetAtTime(revs, c.currentTime, 0.16)
     this.gain?.gain.setTargetAtTime(
-      enabled ? 0.19 + 0.0015 * speed + (throttle ? 0.1 : 0) : 0,
+      enabled ? 0.16 + 0.00095 * speed + (throttle ? 0.043 : 0) : 0,
       c.currentTime,
       0.06,
     )
-    this.wind?.gain.setTargetAtTime(enabled ? 0.0026 * speed : 0, c.currentTime, 0.1)
+    this.wind?.gain.setTargetAtTime(enabled ? 0.00145 * speed : 0, c.currentTime, 0.1)
     if (enabled && braking && !previousBrake && speed > 5) {
-      this.burst(2300, 0.5, 0.34)
-      this.tone(1140, 480, 0.36, 0.11)
+      this.burst(1700, 0.42, 0.24)
+      this.tone(875, 425, 0.29, 0.058)
     }
-    if (enabled && Math.floor(speed / 23) > Math.floor(previousSpeed / 23))
-      this.burst(410, 0.13, 0.35)
   }
   ambient(cars: number, people: number) {
     const t = this.c?.currentTime
@@ -196,13 +242,18 @@ export class RideSound {
       if (Math.random() < 0.38) this.horn(0.06)
       this.nextTraffic = t + 2 + Math.random() * 4
     }
-    if (people && t > this.nextVoice) {
-      // Soft footsteps and short overlapping pitched syllables.
-      for (let i = 0; i < 5; i++) this.burst(580 + i * 80, 0.17, 0.24, i * 0.33)
-      const pitch = 158 + Math.random() * 85
-      for (let i = 0; i < 4; i++)
-        this.tone(pitch * (1 + i * 0.06), pitch * 0.9, 0.22, 0.07, 0.2 + i * 0.15, 'triangle', 0.42)
-      this.nextVoice = t + 3 + Math.random() * 5
+    if (people && t > this.nextVoice && !this.speech) {
+      for (let i = 0; i < 4; i++) this.burst(470 + i * 65, 0.14, 0.14, i * 0.35)
+      const ready = Array.from(this.clips.keys())
+        .filter((key) => key !== 'police')
+        .sort()
+      if (!ready.length) {
+        this.nextVoice = t + 2
+        return
+      }
+      const name = ready[this.voiceIndex++ % ready.length]
+      this.speak(name, 0.34 - Math.min(0.22, Math.abs(this.lastSpeed) * 0.0035))
+      this.nextVoice = t + 12 + Math.random() * 10
     }
   }
   horn(level = 0.225) {
@@ -255,6 +306,10 @@ export class RideSound {
     this.gain = undefined
     this.wind = undefined
     this.noise = undefined
+    this.engine = undefined
+    this.speech = undefined
+    this.clips.clear()
+    this.spokenToPolice = false
     this.failed = false
     this.nextBird = this.nextTraffic = this.nextVoice = 0
   }

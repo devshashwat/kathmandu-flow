@@ -51,13 +51,16 @@ test('a tap starts audible engine audio, resumes after interruption and respects
     })
   await start.tap()
   await expect(start).toHaveAttribute('data-state', 'running')
-  // At least −35 dBFS at idle. Old engine measured ~−56 dBFS here.
-  await expect.poll(rms).toBeGreaterThan(0.018)
+  // Keep a quiet, audible idle on a small speaker. Also guard against
+  // restoring the previous very loud mix.
+  await expect.poll(rms).toBeGreaterThan(0.003)
+  await page.waitForTimeout(350)
+  expect(await rms()).toBeLessThan(0.017)
   await page.evaluate(() => ((window as AudioPage).meter.context as AudioContext).suspend())
   await expect(start).toHaveAttribute('data-state', 'blocked')
   await start.tap()
   await expect(start).toHaveAttribute('data-state', 'running')
-  await expect.poll(rms).toBeGreaterThan(0.018)
+  await expect.poll(rms).toBeGreaterThan(0.003)
   await page.evaluate(() => (window as AudioPage).sound.mute(true))
   await expect(start).toHaveAttribute('data-state', 'muted')
   await expect.poll(rms).toBeLessThan(0.00001)
@@ -66,6 +69,17 @@ test('a tap starts audible engine audio, resumes after interruption and respects
     sound.mute(false)
     sound.update(42, true, false, true)
   })
-  await expect.poll(rms).toBeGreaterThan(0.05)
+  await page.waitForTimeout(500)
+  const moving = await rms()
+  expect(moving).toBeGreaterThan(0.008)
+  expect(moving).toBeLessThan(0.04)
+  await page.evaluate(() => {
+    const s = (window as AudioPage).sound
+    s.update(0, true)
+    s.setEngineVolume(0)
+  })
+  await expect.poll(rms).toBeLessThan(0.0001)
+  await page.evaluate(() => (window as AudioPage).sound.horn())
+  await expect.poll(rms, { intervals: [25] }).toBeGreaterThan(0.01)
   await page.evaluate(() => (window as AudioPage).sound.close())
 })

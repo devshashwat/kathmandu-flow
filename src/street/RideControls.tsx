@@ -24,6 +24,7 @@ export function useRiderInput(s: Session) {
         e.metaKey ||
         e.altKey ||
         !s.ready ||
+        s.ride.trafficStop ||
         e.target instanceof HTMLInputElement ||
         e.target instanceof HTMLTextAreaElement
       )

@@ -17,6 +17,7 @@ export default defineConfig({
           'DATA_POLICY.md',
           'docs/DATA_SOURCES.md',
           'docs/TERRAIN.md',
+          'docs/VOICE_CREDITS.md',
           'docs/LANDMARKS.md',
         ]) {
           this.emitFile({

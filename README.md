@@ -24,9 +24,13 @@ The city stays open between jobs. The minimap opens a searchable city map with 6
 
 Each five-delivery shift earns a spot on this browser’s leaderboard. Earnings decide the ranking and shorter times break ties. Deliver before the clock runs out for a tip and an on-time streak. Late deliveries still earn the base fare. Discovering a new place earns 20 XP. Open the trophy to change the name for your next score.
 
-A hard crash knocks you off the bike and breaks your streak. Hitting a pedestrian costs रु 100 and adds 18 seconds to an active order. Other hard crashes cost रु 50 and 10 seconds. Any outstanding repair bill comes out of your next earnings. Wait for the rider to get up, then press Gas again.
+A hard crash knocks you off the bike and breaks your streak. Hitting a pedestrian costs रु 100 and adds 18 seconds to an active order. Other hard crashes cost रु 50 and 10 seconds. Any outstanding repair bill comes out of your next earnings. After the first four falls, wait for the rider to get up, then press Gas again.
 
-**Every page load starts a fresh ride.** Open Pause (Esc) for **Restart game** or **End game**. Only completed shift scores and the sound setting carry over in this browser. Friends on different devices play independently. There is no account or shared online leaderboard.
+**Your fifth fall ends the ride** in both Delivery and Explore. Traffic police approach for an in-game Ma Pa Se (मापसे) breath test. Tap **Restart game** to choose a new location. Minor scrapes do not count. The game never uses the microphone.
+
+**Every page load starts a fresh ride.** Open Pause (Esc) for **Restart game** or **End game**. Only completed shift scores and the sound settings carry over in this browser. Friends on different devices play independently. There is no account or shared online leaderboard.
+
+Use **Pause → Settings & controls → Bike volume** to change the engine independently. The default is 40%. At 0% you can still hear nearby [Nepali voices](docs/VOICE_CREDITS.md), street sounds and orders.
 
 Tap **Test sound** for a three-note chime. The speaker button toggles sound. The horn button honks. If the browser pauses audio, use **Tap for sound** or go to **Pause → Settings & controls → Test sound**. On a phone, check media volume and where audio is playing. The game synthesizes engine, brake, impact, notification, bird and street sounds using Web Audio.
 

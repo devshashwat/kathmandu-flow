@@ -1,3 +1,4 @@
+export const fallLimit = 5
 export type Hit = 'pedestrian' | 'vehicle' | 'obstacle'
 export type Spill = { age: number; side: number; speed: number; kind: Hit }
 export function consequence(kind: Hit, speed: number) {
