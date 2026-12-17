@@ -325,8 +325,9 @@ function Help({ s }: { s: Session }) {
         <div>
           <strong>Look around</strong>
           <p>
-            Drag the street view to look around. Pinch or scroll to zoom the camera. C centers the
-            view. Hold Q to look back. H sounds the horn. R returns you to the nearest mapped road.
+            Drag the street view to look around. Pinch or scroll out to see the rooftops. Use Center
+            view or press C to return to the bike. Hold Q to look back. H sounds the horn. R returns
+            you to the nearest mapped road.
           </p>
         </div>
         <div>

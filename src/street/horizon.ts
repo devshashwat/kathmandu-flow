@@ -19,7 +19,7 @@ import {
   TextureLoader,
   type WebGLRenderer,
 } from 'three'
-import { rng, type Point } from './geometry'
+import { local, rng, type Point } from './geometry'
 import { skyline } from './skyline'
 import type { Ground } from './relief'
 
@@ -81,8 +81,10 @@ varying float altitude;
 void main() {
   vec3 n=normalize(slope);
   float d=length(world-cameraPosition);
-  float r=length(world.xz);
-  float grainy=cloud(world.xz/11650.);
+  // The texture coordinate is geographic and stays fixed across district
+  // changes. Tie the hillside detail and ridge shading to that coordinate.
+  vec2 valley=(coord-.5)*vec2(59175.,57621.);
+  float grainy=cloud(valley/11650.);
   float light=max(0.,dot(n,normalize(vec3(.72,.67,.46))));
   vec3 earth=mix(vec3(.056,.087,.058),vec3(.27,.21,.132),grainy);
   vec3 raw=texture2D(satellite,coord).rgb;
@@ -90,16 +92,26 @@ void main() {
   float coverage=smoothstep(.0,.07,min(.5-abs(centerUV.x-.5),.5-abs(centerUV.y-.5)))*useCentre;
   raw=mix(raw,texture2D(centre,centerUV).rgb,coverage);
   vec3 photo=pow(raw,vec3(2.0))*vec3(1.67,1.85,1.55);
-  photo*=.72+.56*texture2D(grain,world.xz/410.).r;
+  float speckle=texture2D(grain,valley/530.).r;
+  photo*=.81+.38*speckle;
   vec2 edge=min(coord,1.-coord);
   float blend=smoothstep(.0,.11,min(edge.x,edge.y))*max(usePhoto,coverage);
   earth=mix(earth,photo,blend);
   float urban=smoothstep(.28,.48,raw.r)*(1.-smoothstep(.038,.105,raw.g-raw.r));
-  earth+=vec3(.07,.062,.051)*urban*blend;
-  earth+=vec3(.10,.079,.057)*(1.-smoothstep(550.,2100.,r));
-  earth*=.54+light*.84;
+  // Indicate the finer grain of built-up slopes beyond the physical roofs.
+  // Never scatter a repeating grid across the forests or terraces.
+  vec2 blocks=mat2(.966,.259,-.259,.966)*valley/19.;
+  float lots=texture2D(grain,blocks/256.).r;
+  float roof=smoothstep(.22,.78,lots)*smoothstep(1100.,2600.,d);
+  earth+=mix(vec3(.038,.037,.036),vec3(.205,.174,.152),roof)*urban*blend;
+  float wood=smoothstep(.009,.07,raw.g-raw.r)*smoothstep(.006,.063,raw.g-raw.b)*blend;
+  earth=mix(earth,earth*vec3(.78,.86,.82)+vec3(.025,.048,.029)*grainy,wood);
+  earth+=vec3(.083,.069,.048)*(1.-smoothstep(420.,2000.,d));
+  // In the valley, cut bands of skylight into receding folds.
+  float shade=smoothstep(.39,.81,light);
+  earth*=mix(vec3(.38,.46,.55),vec3(1.21,1.15,1.05),shade);
   // Fine strata and shaded gullies break up the smoothed radar samples.
-  vec2 ridge=vec2(world.x+world.z*.37,world.y)*.00017;
+  vec2 ridge=vec2(valley.x+valley.y*.37,altitude)*.00017;
   float fleck=cloud(ridge);
   float rock=smoothstep(3000.,4300.,altitude);
   float snow=smoothstep(4290.,5620.,altitude+1980.*(grainy-.5)+1200.*(n.y-.7)+3700.*(fleck-.5));
@@ -107,8 +119,11 @@ void main() {
   vec3 ice=mix(vec3(.12,.145,.185),vec3(1.13,1.13,1.19),snow);
   ice*=(vec3(.17,.26,.41)+light*vec3(1.2,1.08,.9))*(.52+.89*fleck);
   earth=mix(earth,ice,rock);
-  float mist=1.-exp(-d/22500.);
-  vec3 air=mix(vec3(.56,.651,.729),vec3(.51,.64,.79),smoothstep(11000.,45000.,d));
+  // A warmer layer of trapped haze sits below the forested ridgelines.
+  float basin=1.-smoothstep(1390.,2160.,altitude);
+  float mist=1.-exp(-d*(1.+basin*.83)/22500.);
+  vec3 air=mix(vec3(.435,.555,.70),vec3(.66,.69,.72),basin);
+  air=mix(air,vec3(.52,.65,.8),smoothstep(11000.,45000.,d));
   float thin=1.-.76*smoothstep(2900.,5700.,altitude);
   vec3 color=mix(earth,air,mist*thin);
   color=mix(color,vec3(.94,.86,.75),.26*smoothstep(19000.,85000.,d)*thin);
@@ -118,8 +133,10 @@ void main() {
 // Increasing radial spacing spends triangles on nearby folds and keeps the
 // entire Himalayan horizon in a single static mesh, even when turning around.
 function mountainGrid(origin: Point, ground: Ground, reference: number) {
-  const steps = 640,
-    rings = 182,
+  // Reserve part of the vertex budget for near-field roofs on phones.
+  const compact = matchMedia('(pointer: coarse)').matches
+  const steps = compact ? 480 : 640,
+    rings = compact ? 148 : 174,
     count = steps * rings
   const vertices = new Float32Array(count * 3),
     uv = new Float32Array(count * 2)
@@ -166,7 +183,7 @@ export function horizon(
 ) {
   const world = new Scene(),
     camera = new PerspectiveCamera()
-  const mist = (world.fog = new FogExp2('#acbbce', 0.00052))
+  const mist = (world.fog = new FogExp2('#b8c6d4', 0.00052))
   const light = new DirectionalLight(sun.color, sun.intensity * 0.83)
   light.position.copy(sun.position)
   const dome = new Mesh(
@@ -227,6 +244,7 @@ export function horizon(
   world.add(hills)
   type Blocks = Awaited<ReturnType<typeof skyline>>
   let blocks: Blocks
+  let prior: { origin: Point; reference: number } | undefined
   function clear(mesh: Blocks) {
     if (!mesh) return
     world.remove(mesh)
@@ -237,17 +255,29 @@ export function horizon(
   function focus(origin: Point, ground: Ground, reference: number) {
     hills.geometry.dispose()
     hills.geometry = mountainGrid(origin, ground, reference)
-    clear(blocks)
-    blocks = undefined
+    // Rebase the old ring immediately on a district crossing, then swap
+    // meshes only after the next set of tiles has finished. A teleport to
+    // another neighbourhood has no overlap worth preserving.
+    if (blocks && prior) {
+      const [x, z] = local(prior.origin, origin)
+      if (Math.hypot(x, z) < 275) blocks.position.set(x, prior.reference - reference, z)
+      else {
+        clear(blocks)
+        blocks = undefined
+      }
+    }
     const token = ++serial
-    void skyline(origin, ground)
+    const stale = () => disposed || serial !== token
+    void skyline(origin, ground, stale)
       .then((mesh) => {
-        if (disposed || serial !== token) return clear(mesh)
+        if (stale()) return clear(mesh)
+        clear(blocks)
+        blocks = mesh
         if (mesh) {
-          blocks = mesh
+          prior = { origin, reference }
           world.add(mesh)
-          wake()
         }
+        wake()
       })
       .catch(() => {
         /* The DEM and satellite layer also work without distant buildings. */
@@ -257,7 +287,7 @@ export function horizon(
     focus,
     render(renderer: WebGLRenderer, lens: PerspectiveCamera) {
       camera.copy(lens)
-      mist.density = 0.00058 / (1 + Math.max(0, lens.position.y) / 340)
+      mist.density = 0.00069 / (1 + Math.max(0, lens.position.y) / 420)
       camera.near = Math.max(lens.near, 2)
       camera.far = 165000
       camera.updateProjectionMatrix()

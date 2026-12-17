@@ -1,4 +1,4 @@
-import { facadeUV } from './facades'
+import { crownUV, facadeUV } from './facades'
 import { Batch, local, rng, type Point, type XYZ } from './geometry'
 import type { Footprint } from './district'
 import type { Street } from './landscape'
@@ -8,7 +8,7 @@ const foliage = [
   ['#263e31', '#415b36', '#657b39', '#93a555'],
   ['#253c36', '#33513f', '#496a49', '#819554'],
   ['#42462a', '#59602f', '#758444', '#a0a954'],
-  ['#413344', '#74518c', '#9a65bc', '#c996e0'],
+  ['#343c32', '#555444', '#9776a5', '#c299ce'],
 ]
 
 // A shared-vertex crown with uneven, staggered rings. Dark undersides approximate
@@ -25,6 +25,7 @@ function cluster(
 ) {
   const n = b.positions.length / 3,
     angle = random() * 6.28
+  if (x * x + z * z < 162 * 162) crownUV(b, n)
   b.vertex([x, y - h, z], colors[0])
   b.vertex([x, y + h, z], colors[3])
   for (let i = 0; i < 10; i++) {
@@ -47,7 +48,15 @@ function cluster(
   }
 }
 export function shrub(b: Batch, x: number, z: number, size: number, random: () => number) {
-  cluster(b, x, size * 0.35, z, size * 0.7, size * 0.56, foliage[random() > 0.5 ? 0 : 2], random)
+  const colors = foliage[random() > 0.5 ? 0 : 2]
+  cluster(b, x, size * 0.35, z, size * 0.7, size * 0.56, colors, random)
+  if (x * x + z * z > 88 * 88) return
+  for (let i = 0; i < 3; i++) {
+    const a = i * 2.095 + x + z
+    const u = x + size * 0.36 * Math.cos(a),
+      v = z + size * 0.36 * Math.sin(a)
+    cluster(b, u, size * 0.49, v, size * 0.44, size * 0.44, colors, random)
+  }
 }
 
 function branch(
@@ -144,12 +153,13 @@ export function planting(b: Batch, features: Footprint[], paths: Street[], origi
     const seed = Math.round(origin[0] * 98625 + x) * 673 + Math.round(origin[1] * 110810 - z)
     const random = rng(seed)
     const colors = foliage[purple ? 3 : Math.floor(random() * 3)]
-    const spread = (purple ? 0.39 : 0.22 + random() * 0.19) * h,
+    const spread = (purple ? 0.345 : 0.22 + random() * 0.16) * h,
       angle = random() * Math.PI * 2
     const count = dist < 85 ? 19 : dist < 160 ? 10 : 5
     const bark = random() < 0.5 ? '#685748' : '#53483e'
     b.drum(x, -0.32, z, h * 0.034, h * 0.013, h * 0.66 + 0.32, bark, dist < 95 ? 7 : 4)
-    cluster(b, x, h * 0.71, z, spread * 0.83, h * 0.285, colors, random)
+    const near = dist < 145
+    cluster(b, x, h * 0.71, z, spread * (near ? 0.57 : 0.83), h * 0.26, colors, random)
     for (let i = 0; i < count; i++) {
       const a = angle + i * 2.4,
         reach = spread * (0.46 + random() * 0.5)
@@ -159,15 +169,16 @@ export function planting(b: Batch, features: Footprint[], paths: Street[], origi
       if (i < (dist < 85 ? 7 : 4) && dist < 160)
         branch(b, x, h * (0.27 + random() * 0.15), z, u, v, w, h * 0.017)
       const radius = spread * (0.34 + random() * 0.31) * (i >= 10 ? 0.65 : 1)
-      cluster(b, u, v, w, radius, radius * (0.72 + random() * 0.46), colors, random)
+      const clusterSize = radius * (near ? 0.8 : 1)
+      cluster(b, u, v, w, clusterSize, clusterSize * (0.74 + random() * 0.43), colors, random)
       // Smaller sprays of blossom and leaves break up the crown's silhouette.
-      if (dist < 145) {
+      if (near) {
         for (let k = 0; k < (dist < 62 ? 4 : 2); k++) {
           const t = a + k * 1.57,
             dx = Math.cos(t) * radius,
             dz = Math.sin(t) * radius
-          const px = u + dx * 0.8,
-            pz = w + dz * 0.8,
+          const px = u + dx * 0.71,
+            pz = w + dz * 0.71,
             py = v + (random() - 0.5) * radius
           b.quad(
             [px - dz * 0.91, py, pz + dx * 0.91],

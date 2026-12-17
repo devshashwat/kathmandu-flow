@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added a rooftop zoom level to the riding camera. Press C or select Center view to return to the bike.
+- Added building outlines, gardens, smaller lanes and shaded terrain to the map. Extended the distant skyline across Kathmandu and central Patan.
+- Added a layer of 1,777 mapped street features, including compound walls, gates, steps, bus stops, crossings and water points. Updated balconies, shopfronts, roof terraces, foliage and hillside foundations.
+
 - Added original bamboo flute music in Delivery and Explore with a separate volume slider. It fades under speech and resumes where you paused.
 - Removed bird calls and background conversations. New Nepali lines play only on order acceptance, pickup, delivery and the traffic officer’s arrival. Softened the confirmation chime under dialogue.
 - Simplified the opening and loading screens. Softened the bike engine and added a separate engine volume setting.

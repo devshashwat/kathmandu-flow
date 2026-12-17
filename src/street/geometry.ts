@@ -26,6 +26,12 @@ export class Batch {
   positions: number[] = []
   colors: number[] = []
   indices: number[] = []
+  private foundations: number[] = []
+  // Mark each rigid structure in construction order. The terrain pass should
+  // translate it as a whole, not bend each floor to the slope of the hillside.
+  levelFrom(start: number, x: number, z: number) {
+    if (this.positions.length > start) this.foundations.push(start, this.positions.length, x, z)
+  }
   vertex([x, y, z]: XYZ, color: string) {
     let c = colors.get(color)
     if (!c) {
@@ -115,6 +121,7 @@ export class Batch {
     g.setAttribute('position', new Float32BufferAttribute(this.positions, 3))
     g.setAttribute('color', new Uint8BufferAttribute(this.colors, 3, true))
     g.setIndex(this.indices)
+    if (this.foundations.length) g.userData.foundations = this.foundations
     g.computeVertexNormals()
     return g
   }

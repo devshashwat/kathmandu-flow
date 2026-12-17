@@ -6,6 +6,13 @@ import { Icon } from '../components/Icon'
 import { mapContextUrl, type Road } from '../data'
 import { worldPoint, type RidePoint, type RideStop } from './navigation'
 import type { Position } from './stories'
+import {
+  chartTiles,
+  loadChartTiles,
+  paintChartTiles,
+  mapRelief,
+  paintRelief,
+} from './rideCartography'
 import './ride-map.css'
 
 type Props = {
@@ -181,23 +188,26 @@ function makeAtlas(roads: readonly Road[]) {
 }
 const paints: Record<Layer, [string, number, number]> = {
   boundary: ['#203940', 0, 0],
-  park: ['#3c6153', 0, 0],
-  water: ['#247486', 0, 0],
-  river: ['#2e8492', 12, 2.3],
-  alley: ['#304b53', 2, 0.8],
-  'local-road': ['#436069', 3.5, 1.1],
-  galli: ['#5e7578', 3, 1],
-  tertiary: ['#6c8688', 5.5, 1.45],
-  secondary: ['#829798', 7, 1.85],
+  park: ['#386a52', 0, 0],
+  water: ['#287b91', 0, 0],
+  river: ['#348ba1', 12, 2.3],
+  alley: ['#465e5f', 2, 0.8],
+  'local-road': ['#566f70', 3.5, 1.1],
+  galli: ['#7a9089', 3, 1],
+  tertiary: ['#829895', 5.5, 1.45],
+  secondary: ['#98aeaa', 7, 1.85],
   primary: ['#9bafac', 8.5, 2.25],
   trunk: ['#b3c1b8', 10, 2.6],
 }
+type Tiles = Awaited<ReturnType<typeof loadChartTiles>>
+const noTiles: Tiles = []
+type Background = { terrain?: Atlas; relief?: HTMLCanvasElement; details: Tiles }
 function drawBase(
   ctx: Drawing,
   view: Camera,
   size: Size,
   atlas: Atlas,
-  terrain: Atlas | undefined,
+  { terrain, relief, details }: Background,
 ) {
   const { width: w, height: h } = size,
     { x, z, scale: s } = view
@@ -217,16 +227,25 @@ function drawBase(
       (s < 0.05 && (level === 'local-road' || level === 'galli'))
     )
       continue
+    if (level === 'park' && relief) paintRelief(ctx, relief)
+    if (level === 'water') paintChartTiles(ctx, details, s)
     const batches = atlas.get(level) ?? terrain?.get(level)
     if (!batches) continue
     const [color, stroke, min] = paints[level]
-    ctx.fillStyle = ctx.strokeStyle = color
-    if (stroke) ctx.lineWidth = Math.max(stroke, min / s)
-    for (const b of batches.values()) {
-      if (b.right < x - dx || b.left > x + dx || b.top > z + dz || b.bottom < z - dz) continue
-      if (stroke) ctx.stroke(b.path)
-      else ctx.fill(b.path, 'evenodd')
+    const paint = (line: number, tint: string) => {
+      ctx.fillStyle = ctx.strokeStyle = tint
+      if (line) ctx.lineWidth = line
+      for (const b of batches.values()) {
+        if (b.right < x - dx || b.left > x + dx || b.top > z + dz || b.bottom < z - dz) continue
+        if (line) ctx.stroke(b.path)
+        else ctx.fill(b.path, 'evenodd')
+      }
     }
+    const line = Math.max(stroke, min / s)
+    if (s > 0.36 && stroke >= 3)
+      paint(line + Math.min(1.6, 2.4 / s), level === 'river' ? '#234854' : '#172e36')
+    if (level === 'water') paint(1.6, '#5a9ca5')
+    paint(line, color)
   }
   ctx.restore()
 }
@@ -280,7 +299,7 @@ type Raster = {
   canvas: HTMLCanvasElement
   view: Camera
   size: Size
-  context?: Atlas
+  context: Background
   main: Atlas
   ratio: number
 }
@@ -291,7 +310,7 @@ function paintMap(
   view: Camera,
   size: Size,
   base: ReturnType<typeof makeAtlas>,
-  terrain: Atlas | undefined,
+  background: Background,
   hits: HitBox[],
   previous?: Raster,
 ) {
@@ -322,7 +341,7 @@ function paintMap(
   let raster = previous
   if (
     !raster ||
-    raster.context !== terrain ||
+    raster.context !== background ||
     raster.main !== base.atlas ||
     raster.ratio !== ratio ||
     raster.size.width !== bounds.width ||
@@ -337,8 +356,8 @@ function paintMap(
     const off = bitmap.getContext('2d', { alpha: false })
     if (!off) return
     off.scale(ratio, ratio)
-    drawBase(off, view, bounds, base.atlas, terrain)
-    raster = { canvas: bitmap, view, size: bounds, context: terrain, main: base.atlas, ratio }
+    drawBase(off, view, bounds, base.atlas, background)
+    raster = { canvas: bitmap, view, size: bounds, context: background, main: base.atlas, ratio }
   }
   ctx.save()
   ctx.translate(centerX, centerY)
@@ -478,6 +497,38 @@ function MapCanvas({
   const moved = useRef(0)
   const hits = useRef<HitBox[]>([])
   const [terrain, setTerrain] = useState<Atlas>()
+  const [relief, setRelief] = useState<HTMLCanvasElement>()
+  const [details, setDetails] = useState<Tiles>([])
+  const keys = chartTiles(view, size, !data.full)
+  const visible = keys ? details : noTiles
+  const background = useMemo(
+    () => ({ terrain, relief, details: visible }),
+    [terrain, relief, visible],
+  )
+  useEffect(() => {
+    if (!keys) return
+    const request = new AbortController()
+    const timer = setTimeout(async () => {
+      const loaded = await loadChartTiles(keys, request.signal)
+      if (!request.signal.aborted) setDetails(loaded)
+    }, 85)
+    return () => {
+      clearTimeout(timer)
+      request.abort()
+    }
+  }, [keys])
+  useEffect(() => {
+    if (!data.full) return
+    let active = true
+    mapRelief()
+      .then((raster) => {
+        if (active) setRelief(raster)
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [data.full])
   const base = useMemo(() => makeAtlas(data.roads), [data.roads])
   useEffect(() => {
     let active = true
@@ -497,11 +548,11 @@ function MapCanvas({
       view,
       size,
       base,
-      terrain,
+      background,
       hits.current,
       cache.current,
     )
-  }, [data, view, size, base, terrain, selection])
+  }, [data, view, size, base, background, selection])
   useEffect(() => {
     const el = canvas.current
     if (!el || !data.full) return
@@ -643,7 +694,7 @@ function Full({ data }: { data: Props }) {
         ? fitRoute(data, size)
         : bounded(camera, size)
   const center: RidePoint = [size.width / 2, size.height / 2]
-  const focus = () => change({ x: pos.x, z: pos.z, scale: Math.max(0.45, view.scale) })
+  const focus = () => change({ x: pos.x, z: pos.z, scale: Math.max(0.74, view.scale) })
   const scale = (by: number) => change(zoom(view, size, by, center))
   const reset = () => {
     change('city')
@@ -667,7 +718,7 @@ function Full({ data }: { data: Props }) {
     pick(item)
     expand(false)
     const [x, z] = item.point
-    change({ x, z, scale: Math.max(view.scale, item.stop?.kind === 'district' ? 0.24 : 0.45) })
+    change({ x, z, scale: Math.max(view.scale, item.stop?.kind === 'district' ? 0.46 : 0.74) })
   }
   useLayoutEffect(() => {
     const el = dialog.current!

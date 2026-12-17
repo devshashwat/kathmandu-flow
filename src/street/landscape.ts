@@ -1,3 +1,6 @@
+import { roadFurniture } from './roadFurniture'
+import { reservesSpace, streetFurniture } from './streetFurniture'
+import { isDetail } from './detailData'
 import type { Site } from './deliverySites'
 import { kiosk, vendorSites } from './market'
 import { applyFacadeUV, asphalt, facadeUV, paving } from './facades'
@@ -181,12 +184,6 @@ function streetDetail(
         )
     }
   }
-  if (length > 35)
-    for (const d of [6, length - 8]) {
-      if (Math.hypot(...step(d, 0)) > 380) continue
-      for (let j = -w / 2 + 0.62; j < w / 2 - 0.31; j += 0.86)
-        b.strip(step(d, j), step(d + 2.35, j), 0.41, 0.136, paint)
-    }
   let prev: Point | undefined
   for (let d = 13; d < length - 7; d += 27) {
     const { x, z, angle } = at(d, w / 2 + 0.55)
@@ -226,7 +223,7 @@ function streetDetail(
       const { x, z } = at(d, side * (w / 2 + (durbar ? 3.28 : 1.73)))
       if (!durbar && random() >= 0.38) continue
       const size = (durbar ? 7 : 5) + random() * 4
-      const purple = durbar && random() < 0.59
+      const purple = durbar && random() < 0.42
       const planted = plants.tree(x, z, size, purple)
       if (planted && purple && Math.hypot(x, z) < 78) {
         // Jacaranda blossoms gather on the paving and at the gutter.
@@ -290,9 +287,11 @@ export function districtModel(
   const b = new Batch()
   const pond = local([85.3153, 27.7078], origin)
   ground(b, cover)
-  surfaces(b, features, pond)
+  const details = features.filter((f) => isDetail(f.kind))
+  const base = features.filter((f) => !isDetail(f.kind))
+  surfaces(b, base, pond)
   causeway(b, pond)
-  const plants = planting(b, features, paths, origin)
+  const plants = planting(b, features.filter(reservesSpace), paths, origin)
   for (const site of vendorSites(features, paths, origin, plants.occupied)) kiosk(b, site)
   // Keep a gap in hedges, trees, railings and lamp posts along the path
   // from each sidewalk to the counter or residential gate.
@@ -316,7 +315,9 @@ export function districtModel(
       false,
     )
   }
+  streetFurniture(b, details, paths, plants, origin)
   for (const path of paths) streetDetail(b, path, paths, plants)
+  roadFurniture(b, details, paths, plants)
   if (Math.hypot(...pond) < 425) {
     const random = rng(984)
     for (const side of [-1, 1])

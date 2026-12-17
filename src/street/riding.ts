@@ -1,3 +1,4 @@
+import { boundaryRing, isBoundary, reservesSpace } from './streetFurniture'
 import { vendorSites } from './market'
 import { segmentDistance } from '../map/model'
 import type { Footprint } from './district'
@@ -148,6 +149,7 @@ export function districtObstacles(features: Footprint[], paths: Street[], origin
   const lanes: [Point, Point, number][] = []
   for (const { kind, ring } of features) {
     if (kind === 'water') water.push(ring)
+    if (isBoundary(kind) && ring.length === 2) buildings.push(boundaryRing(ring))
     if (kind === 'river' || kind === 'local' || kind === 'lane') {
       for (let i = 1; i < ring.length; i++) {
         const a = ring[i - 1],
@@ -172,7 +174,9 @@ export function districtObstacles(features: Footprint[], paths: Street[], origin
   }
   const city = walls(buildings, (x, z) => replacesBuilding(x, z, origin))
   const ponds = walls(water)
-  const stalls = walls(vendorSites(features, paths, origin).map((s) => s.ring))
+  const stalls = walls(
+    vendorSites(features.filter(reservesSpace), paths, origin).map((s) => s.ring),
+  )
   function blocked(x: number, z: number) {
     if (stalls.blocked(x, z)) return true
     const p: Point = [x, z]

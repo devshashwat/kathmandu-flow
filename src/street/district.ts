@@ -1,3 +1,4 @@
+import { detailData } from './detailData'
 import { VectorTile } from '@mapbox/vector-tile'
 import { PbfReader } from 'pbf'
 import { local, type Point } from './geometry'
@@ -85,7 +86,14 @@ export async function district(origin: Point) {
       context = undefined
       return { features: [] }
     })
-  const [tiles, base] = await Promise.all([Promise.all(tasks), context])
+  const [tiles, base, details] = await Promise.all([
+    Promise.all(tasks),
+    context,
+    detailData(origin).catch(() => {
+      partial = true
+      return []
+    }),
+  ])
   const features = tiles.flat()
   for (const f of base.features) {
     const k = f.properties?.kind
@@ -123,5 +131,5 @@ export async function district(origin: Point) {
       paint: 0,
     })
   }
-  return { features, partial }
+  return { features, details, partial }
 }

@@ -1,3 +1,4 @@
+import { fitBoundaries } from './streetFurniture'
 import { trafficStop } from './trafficStop'
 import { entrances } from './deliverySites'
 import { streetFronts } from './curbs'
@@ -147,8 +148,8 @@ export function createView(
     anchor: Point = [0, 0],
     loading = false,
     retryAfter = 0
-  const sky = new HemisphereLight('#dae6ff', '#dcc7bc', 1.33)
-  const sun = new DirectionalLight('#ffeacc', 2.87)
+  const sky = new HemisphereLight('#e1ebff', '#e4c5a3', 1.45)
+  const sun = new DirectionalLight('#ffedcf', 3.03)
   sun.position.set(200, 186, 128)
   sun.castShadow = true
   sun.shadow.autoUpdate = false
@@ -162,7 +163,7 @@ export function createView(
     far: 600,
   })
   sun.shadow.camera.updateProjectionMatrix()
-  sun.shadow.normalBias = 0.22
+  sun.shadow.normalBias = 0.125
   sun.shadow.bias = -0.00019
   sun.shadow.radius = 2
   city.add(sun, sky)
@@ -321,15 +322,20 @@ export function createView(
       const delta = wrapAngle(Math.atan2(x - approach.x, z - approach.z) - viewYaw)
       a = viewYaw + delta * Math.min(1, stopSeconds * 1.7) * 0.88
     }
-    const limit = colliders.cameraRange(x, z, a, desired)
+    // Lift above the roofs before letting the camera travel over a nearby wall.
+    const rise = officer ? 0 : 6.5 * Math.max(0, 1 / zoom - 1 / 0.39)
+    const over = Math.min(1, Math.max(0, (rise - 9) / 33))
+    const safe = colliders.cameraRange(x, z, a, Math.min(desired, 15))
+    const limit = safe + (desired - safe) * over * over * (3 - 2 * over)
     boom = Math.min(limit, boom + (limit - boom) * (1 - Math.exp(-dt * 6.5)))
     const cx = x + boom * Math.sin(a),
       cz = z + boom * Math.cos(a)
     const high = Math.max(0, boom - 5)
     const lift = down * 0.75 + Math.max(2.62, 2.91 + high * 0.53 + (ground(cx, cz) - y) * 0.72)
     // When backed against a wall, raise the boom and look down from above.
-    const heightM = y + lift + Math.max(0, 2.6 - boom) * 0.59
-    eye.fov = (portrait ? 71 : 61) + (reduced ? 0 : velocity * 0.22)
+    const heightM = y + rise + lift + Math.max(0, 2.6 - boom) * 0.59
+    eye.near = 0.12 + Math.min(2, rise * 0.03)
+    eye.fov = (portrait ? 71 : 61) - 10 * over + (reduced ? 0 : velocity * 0.22)
     eye.position.set(cx, heightM, cz)
     eye.lookAt(x, y + 1.99 - down * 1.36 + look * (1.25 + boom * 0.24) + high * 0.052, z)
     ride.report(
@@ -546,7 +552,7 @@ export function createView(
         )
         atlas.lookAt(x, heightM, z)
       }
-      fog.density = camera === eye ? 0.0018 : 0.00058 / (1 + Math.max(0, camera.position.y) / 340)
+      fog.density = camera === eye ? 0.00112 : 0.00058 / (1 + Math.max(0, camera.position.y) / 340)
       camera.updateProjectionMatrix()
       screen.material.uniforms.planes.value.set(camera.near, camera.far)
       renderer.setRenderTarget(target)
@@ -644,6 +650,9 @@ export function createView(
     const field = relief(next, elevationAt)
     const nextPaths = streets(roads, next)
     const landAt = cover(next)
+    data.features.push(
+      ...fitBoundaries(data.details, data.features, nextPaths, next, ride ? entrances : []),
+    )
     // Let the rider keep moving in the current district while the next one builds.
     const streamed = await stream?.build(data.features, next, nextPaths, field.ground, landAt)
     if (disposed || token !== serial) {
@@ -670,6 +679,7 @@ export function createView(
     }
     origin = next
     worldOrigin = [(origin[0] - 85.32) * 98625, (27.71 - origin[1]) * 110810]
+    material.userData.origin.set(worldOrigin[0], field.reference, worldOrigin[1])
     anchor = [(home[0] - origin[0]) * 98625, (origin[1] - home[1]) * 110810]
     if (terrain) {
       city.remove(...terrain)
@@ -746,7 +756,7 @@ export function createView(
   function adjust(factor: number, rotation = 0) {
     if (officer) return
     if (ride) {
-      zoom = Math.max(0.39, Math.min(1.52, zoom * factor))
+      zoom = Math.max(0.05, Math.min(1.52, zoom * factor))
       orbit = wrapAngle(orbit + rotation)
       lookDelay = 0.5
       boom = 4.7 / zoom
@@ -840,6 +850,8 @@ export function createView(
       const [u, v] = destination()
       if (ride) {
         orbit = 0
+        zoom = 1
+        boom = 4.7
         viewYaw = yaw
       } else yaw = heading = Math.atan2(x - u, z - v)
       look = 0

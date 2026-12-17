@@ -10,17 +10,17 @@ The city stays open between jobs. The minimap opens a searchable city map with 6
 
 ## How to ride
 
-| Action             | Phone                                                    | Keyboard and mouse                              |
-| ------------------ | -------------------------------------------------------- | ----------------------------------------------- |
-| Ride               | Hold Gas and steer with the stick. Pull back to reverse. | WASD or arrows                                  |
-| Horn               | Tap the horn                                             | H                                               |
-| Brake              | Hold Brake                                               | Space                                           |
-| Pick up or deliver | Slow down within 9 m and tap the action                  | E                                               |
-| Orders             | Tap Find orders or the current destination               | O                                               |
-| Look around        | Drag the street view. Pinch to zoom.                     | Drag, scroll, C to center, hold Q for rear view |
-| Explore            | Tap the minimap. Drag, pinch or tap Fit city.            | M, drag and scroll                              |
-| Leaderboard        | Tap the trophy                                           | L                                               |
-| Return to a street | Pause → Settings & controls → Back to road               | R                                               |
+| Action             | Phone                                                    | Keyboard and mouse                                    |
+| ------------------ | -------------------------------------------------------- | ----------------------------------------------------- |
+| Ride               | Hold Gas and steer with the stick. Pull back to reverse. | WASD or arrows                                        |
+| Horn               | Tap the horn                                             | H                                                     |
+| Brake              | Hold Brake                                               | Space                                                 |
+| Pick up or deliver | Slow down within 9 m and tap the action                  | E                                                     |
+| Orders             | Tap Find orders or the current destination               | O                                                     |
+| Look around        | Drag to look around. Pinch in to see rooftops.           | Drag, scroll or +/−, C to reset, hold Q for rear view |
+| Explore            | Tap the minimap. Drag, pinch or tap Fit city.            | M, drag and scroll                                    |
+| Leaderboard        | Tap the trophy                                           | L                                                     |
+| Return to a street | Pause → Settings & controls → Back to road               | R                                                     |
 
 Each five-delivery shift earns a spot on this browser’s leaderboard. Earnings decide the ranking and shorter times break ties. Deliver before the clock runs out for a tip and an on-time streak. Late deliveries still earn the base fare. Discovering a new place earns 20 XP. Open the trophy to change the name for your next score.
 
@@ -44,4 +44,6 @@ Use Node 24, run `npm ci` then `npm run dev`. Run `npm run check` for formatting
 
 ## Geography
 
-The scene combines OpenStreetMap footprints, USGS terrain and modified Copernicus Sentinel data (2025). Locations are based on mapped data. Streets, entrances, temples, clothes and people are illustrated reconstructions. Traffic, vendors, orders, fares and meeting points are fictional. The map is for play and omits many local streets. See [data sources](docs/DATA_SOURCES.md), [landmarks](docs/LANDMARKS.md), [terrain](docs/TERRAIN.md) and [third-party notices](NOTICE.md).
+Zoom out while riding to look across the rooftops. Press C or choose **Center view** in the pause settings to return to the bike. On the city map, zoom into a neighborhood to see building outlines, gardens and small lanes.
+
+The scene combines OpenStreetMap footprints and [street details](docs/MAP_DETAILS.md), USGS terrain and modified Copernicus Sentinel data (2025). Data coverage varies across Kathmandu and central Patan. Heights, facades, entrances and temple models are illustrated reconstructions. Some features are simplified or omitted for visibility and access. Signal heads are decorative. Traffic, vendors, orders, fares and meeting points are fictional. The map is for play and omits many local streets. See [data sources](docs/DATA_SOURCES.md), [landmarks](docs/LANDMARKS.md), [terrain](docs/TERRAIN.md) and [third-party notices](NOTICE.md).

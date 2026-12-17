@@ -16,6 +16,7 @@ export default defineConfig({
           'NOTICE.md',
           'DATA_POLICY.md',
           'docs/DATA_SOURCES.md',
+          'docs/MAP_DETAILS.md',
           'docs/TERRAIN.md',
           'docs/VOICE_CREDITS.md',
           'docs/LANDMARKS.md',

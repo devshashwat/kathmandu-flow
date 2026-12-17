@@ -69,7 +69,21 @@ export function relief(origin: Point, elevation: Elevation) {
 export function drape(geometry: BufferGeometry, ground: Ground) {
   const attr = geometry.getAttribute('position')
   const p = attr.array
-  for (let i = 0; i < p.length; i += 3) p[i + 1] += ground(p[i], p[i + 2])
+  const foundations: number[] = geometry.userData.foundations ?? []
+  let cursor = 0
+  function conform(end: number) {
+    for (; cursor < end; cursor += 3) p[cursor + 1] += ground(p[cursor], p[cursor + 2])
+  }
+  for (let i = 0; i < foundations.length; i += 4) {
+    conform(foundations[i])
+    const level = ground(foundations[i + 2], foundations[i + 3])
+    for (; cursor < foundations[i + 1]; cursor += 3) {
+      // Extend the foundation on the downhill side to meet the ground.
+      const y = p[cursor + 1]
+      p[cursor + 1] = y + (y < 0 ? Math.min(level, ground(p[cursor], p[cursor + 2])) : level)
+    }
+  }
+  conform(p.length)
   attr.needsUpdate = true
   return geometry
 }

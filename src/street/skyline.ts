@@ -1,4 +1,11 @@
-import { Color, InstancedMesh, Matrix4, MeshLambertMaterial, type BufferGeometry } from 'three'
+import {
+  Color,
+  InstancedMesh,
+  Matrix4,
+  MeshLambertMaterial,
+  Sphere,
+  type BufferGeometry,
+} from 'three'
 import type { VectorTileLayer } from '@mapbox/vector-tile'
 import { tile } from './district'
 import { Batch, type Point } from './geometry'
@@ -7,17 +14,17 @@ import { replacesBuilding } from './landmarks'
 // Use the same local projection and buffered-tile ownership test as district().
 const tileWidth = 1083.5,
   tileDepth = 1077.4
-const radius = 1800
+const radius = 2050
 const plaster = [
-  '#c19380',
+  '#b98268',
   '#e3cdb6',
-  '#daa997',
+  '#dba598',
   '#dfdbcf',
-  '#b3c8c4',
+  '#a0bcb8',
   '#dec8ab',
-  '#c28d76',
+  '#af6a4d',
   '#d7c6b5',
-  '#d7b4a3',
+  '#a8aebd',
   '#b88877',
 ].map((tint) => new Color(tint))
 
@@ -32,18 +39,26 @@ type Block = {
   score: number
 }
 
-function collect(
-  layer: VectorTileLayer,
-  west: number,
-  north: number,
-  origin: Point,
-  cells: Map<number, Block>,
-  density: number,
-) {
+// A district recentres about once per block. Decode and orient distant
+// footprints once per cached OSM tile, keeping the CPU work off later turns.
+// Each row is centre X/Z, width vector, aspect, height, paint and area.
+const outlines = new WeakMap<VectorTileLayer, Float32Array>()
+const stride = 8
+const yieldFrame = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+
+async function footprints(layer: VectorTileLayer) {
+  const cached = outlines.get(layer)
+  if (cached) return cached
+  const data = new Float32Array(layer.length * stride)
+  let cursor = 0
+  let since = performance.now()
   const sx = tileWidth / layer.extent,
     sz = tileDepth / layer.extent
-  const sectors = Math.ceil(2 * Math.PI * density)
   for (let i = 0; i < layer.length; i++) {
+    if (i % 256 === 0 && performance.now() - since > 4) {
+      await yieldFrame()
+      since = performance.now()
+    }
     const f = layer.feature(i),
       p = f.properties
     if (p.kind !== 'building') continue
@@ -54,17 +69,12 @@ function collect(
       area = 0,
       length2 = 0,
       dx = 0,
-      dz = 0,
-      detailed = false
+      dz = 0
     for (let j = 0; j < ring.length; j++) {
       const a = ring[j],
         b = ring[j + 1]
       cx += a.x
       cz += a.y
-      if (Math.abs(west + a.x * sx) < 420 && Math.abs(north + a.y * sz) < 420) {
-        detailed = true
-        break
-      }
       if (!b) break
       area += a.x * b.y - b.x * a.y
       const u = (b.x - a.x) * sx,
@@ -75,26 +85,14 @@ function collect(
         length2 = u * u + v * v
       }
     }
-    if (detailed || length2 === 0) continue
+    if (length2 === 0) continue
     cx /= ring.length
     cz /= ring.length
     if (cx < 0 || cz < 0 || cx >= layer.extent || cz >= layer.extent) continue
-    const x = west + cx * sx,
-      z = north + cz * sz
-    const distance = Math.sqrt(x * x + z * z)
     const paint = Number(p.paint),
       height = Number(p.h)
     area = (Math.abs(area) * sx * sz) / 2
-    // Stagger the far boundary using the tile's stable OSM-based paint index.
-    if (distance < 410 || distance > radius - paint * 24 || area < 12 || height < 2) continue
-    if (Math.max(Math.abs(x), Math.abs(z)) < 490 && replacesBuilding(x, z, origin)) continue
-
-    // Cells grow with distance so the visual density stays even. Keep the most
-    // prominent real building in each, preserving open grounds and waterways.
-    const sector = Math.floor((Math.atan2(z, x) + Math.PI) * density)
-    const cell = Math.floor(Math.log(distance) * density) * sectors + sector
-    const score = area * height * height
-    if ((cells.get(cell)?.score ?? 0) >= score) continue
+    if (area < 12 || !Number.isFinite(height) || height < 2 || !plaster[paint]) continue
 
     // Align to the longest wall and preserve footprint area on irregular lots.
     const length = Math.sqrt(length2)
@@ -116,22 +114,66 @@ function collect(
       depth = bottom - top
     if (width < 1 || depth < 1) continue
     const scale = width * Math.sqrt(area / (width * depth))
-    cells.set(cell, {
-      x: west + ((left + right) * dx - (top + bottom) * dz) / 2,
-      z: north + ((left + right) * dz + (top + bottom) * dx) / 2,
-      dx: dx * scale,
-      dz: dz * scale,
-      depthRatio: depth / width,
-      height,
-      paint,
-      score,
-    })
+    data[cursor++] = ((left + right) * dx - (top + bottom) * dz) / 2
+    data[cursor++] = ((left + right) * dz + (top + bottom) * dx) / 2
+    data[cursor++] = dx * scale
+    data[cursor++] = dz * scale
+    data[cursor++] = depth / width
+    data[cursor++] = height
+    data[cursor++] = paint
+    data[cursor++] = area
+  }
+  const packed = data.subarray(0, cursor)
+  outlines.set(layer, packed)
+  return packed
+}
+
+function collect(
+  data: Float32Array,
+  west: number,
+  north: number,
+  origin: Point,
+  cells: Map<number, Block>,
+  compact: boolean,
+) {
+  const offsetX = (origin[0] - 85.32) * 98625
+  const offsetZ = (27.71 - origin[1]) * 110810
+  for (let i = 0; i < data.length; i += stride) {
+    const x = west + data[i],
+      z = north + data[i + 1]
+    const dx = data[i + 2],
+      dz = data[i + 3],
+      depthRatio = data[i + 4]
+    const height = data[i + 5],
+      paint = data[i + 6],
+      area = data[i + 7]
+    // The detailed square uses actual roofs. Exclude rectangles that overlap
+    // those edges, so a simplified facade never eclipses a modelled one.
+    if (
+      Math.abs(x) < 420 + (Math.abs(dx) + Math.abs(dz * depthRatio)) * 0.5 &&
+      Math.abs(z) < 420 + (Math.abs(dz) + Math.abs(dx * depthRatio)) * 0.5
+    )
+      continue
+    const distance = Math.sqrt(x * x + z * z)
+    if (distance > radius - paint * 25) continue
+    if (distance < 660 && replacesBuilding(x, z, origin)) continue
+
+    // Anchor cells to the map so a turn or district reload doesn't reshuffle
+    // the skyline. Keep the most prominent mapped roof in each cell.
+    const tier = distance < 820 ? 0 : distance < 1340 ? 1 : 2
+    const step = (compact ? 15 : 11) * (tier + 1)
+    const cell =
+      tier * 10000000 + Math.floor((x + offsetX) / step) * 3000 + Math.floor((z + offsetZ) / step)
+    const score = area * height * height
+    if ((cells.get(cell)?.score ?? 0) >= score) continue
+    cells.set(cell, { x, z, dx, dz, depthRatio, height, paint, score })
   }
 }
 
 export async function skyline(
   origin: Point,
   ground: (x: number, z: number) => number,
+  stale: () => boolean = () => false,
 ): Promise<InstancedMesh<BufferGeometry, MeshLambertMaterial> | undefined> {
   const x0 = ((origin[0] + 180) / 360) * 32768
   const z0 = (1 - Math.asinh(Math.tan((origin[1] * Math.PI) / 180)) / Math.PI) * 16384
@@ -154,28 +196,31 @@ export async function skyline(
       )
         continue
       // A missing background tile should leave its neighbours usable.
-      tasks.push(
-        tile(x, z)
-          .then((t) => ({ layer: t.layers.city, west, north }))
-          .catch(() => undefined),
-      )
+      const patanStart = [13758, 13759, 13759, 13760, 13760][x - 24148]
+      const layers = z >= patanStart ? ['city', 'patan'] : ['city']
+      for (const source of layers)
+        tasks.push(
+          tile(x, z, source)
+            .then((t) => ({ layer: t.layers.city, west, north }))
+            .catch(() => undefined),
+        )
     }
   }
 
-  const density =
-    typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches ? 32 : 48
+  const compact = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches
   const cells = new Map<number, Block>()
   let start = performance.now()
   for (const task of tasks) {
     const data = await task
+    if (stale()) return
     if (!data?.layer) continue
-    collect(data.layer, data.west, data.north, origin, cells, density)
-    if (performance.now() - start > 8) {
-      await new Promise((resolve) => setTimeout(resolve, 0))
+    collect(await footprints(data.layer), data.west, data.north, origin, cells, compact)
+    if (performance.now() - start > 6) {
+      await yieldFrame()
       start = performance.now()
     }
   }
-  if (!cells.size) return
+  if (!cells.size || stale()) return
 
   const b = new Batch()
   b.box(0, 0, 0, 1, 1, 1, '#ffffff')
@@ -190,12 +235,16 @@ export async function skyline(
   const mesh = new InstancedMesh(
     geometry,
     new MeshLambertMaterial({ vertexColors: true }),
-    cells.size,
+    cells.size + Math.ceil(cells.size / 4),
   )
+  // This ring surrounds every camera view. Avoid recomputing the bounds
+  // of thousands of instances on the main thread after each district load.
+  mesh.boundingSphere = new Sphere()
+  mesh.boundingSphere.radius = radius * 1.25
   // Window bands in building space. Fade out individual panes once a floor
   // is smaller than a few pixels to keep the horizon from shimmering.
   mesh.material.onBeforeCompile = (shader) => {
-    const vary = 'varying vec3 facade;\n'
+    const vary = 'varying vec4 facade; varying vec2 roofEdge;\n'
     shader.vertexShader =
       vary +
       shader.vertexShader.replace(
@@ -203,7 +252,10 @@ export async function skyline(
         `#include <begin_vertex>
       vec2 extent=vec2(length(instanceMatrix[0].xz),length(instanceMatrix[2].xz));
       float along=dot(position.xz*extent,abs(normal.zx));
-      facade=vec3(along/3.,(position.y-.5)*instanceMatrix[1].y/3.1,normal.y);
+      float style=fract(dot(extent,vec2(.432,.81)));
+      float unit=2.3+style*1.15;
+      facade=vec4(along/unit,(position.y-.5)*instanceMatrix[1].y/3.1,normal.y,style);
+      roofEdge=position.xz;
     `,
       )
     shader.fragmentShader =
@@ -212,15 +264,30 @@ export async function skyline(
         '#include <color_fragment>',
         `#include <color_fragment>
       vec2 t=abs(fract(facade.xy)-.5);
-      float pane=1.-smoothstep(.23,.31,max(t.x,t.y));
-      float wall=mix(.92-.62*pane,.73,smoothstep(.2,.54,fwidth(facade.y)));
-      diffuseColor.rgb*=mix(wall,.68,facade.z);
+      float panes=1.-smoothstep(.19,.31,max(t.x,t.y));
+      float sill=smoothstep(.39,.47,t.y);
+      float wall=mix(.97-.65*panes-.17*sill,.78,smoothstep(.24,.56,fwidth(facade.y)));
+      float parapet=smoothstep(.39,.47,max(abs(roofEdge.x),abs(roofEdge.y)));
+      vec3 roof=mix(vec3(.76,.73,.70),vec3(.48,.66,.76),step(.83,facade.w));
+      roof*=.78+.33*parapet;
+      diffuseColor.rgb=mix(diffuseColor.rgb*wall,mix(roof,diffuseColor.rgb,.62),facade.z);
     `,
       )
   }
   const matrix = new Matrix4()
   let i = 0
+  let additions = cells.size
   for (const { x, z, dx, dz, height, depthRatio, paint } of cells.values()) {
+    if (i % 512 === 0 && performance.now() - start > 6) {
+      await yieldFrame()
+      start = performance.now()
+      if (stale()) {
+        geometry.dispose()
+        mesh.material.dispose()
+        mesh.dispose()
+        return
+      }
+    }
     const base = ground(x, z),
       skirt = 4
     matrix.set(
@@ -243,6 +310,42 @@ export async function skyline(
     )
     mesh.setMatrixAt(i, matrix)
     mesh.setColorAt(i++, plaster[paint])
+    // Recessed terrace stair rooms break up flat roofs close enough to
+    // register in silhouette. Reuse the opaque wall draw call.
+    const width = Math.sqrt(dx * dx + dz * dz)
+    if (
+      x * x + z * z < 950 * 950 &&
+      paint % 2 === 0 &&
+      height >= 6 &&
+      width > 6 &&
+      width * depthRatio > 6 &&
+      additions < mesh.instanceMatrix.count
+    ) {
+      const corner = paint % 4 ? 0.19 : -0.19
+      const w = Math.min(4, width * 0.45) / width,
+        d = Math.min(3.4, width * depthRatio * 0.45) / width
+      matrix.set(
+        dx * w,
+        0,
+        -dz * d,
+        x + dx * corner - dz * depthRatio * 0.18,
+        0,
+        2.55,
+        0,
+        base + height + 1.24,
+        dz * w,
+        0,
+        dx * d,
+        z + dz * corner + dx * depthRatio * 0.18,
+        0,
+        0,
+        0,
+        1,
+      )
+      mesh.setMatrixAt(additions, matrix)
+      mesh.setColorAt(additions++, plaster[paint])
+    }
   }
+  mesh.count = additions
   return mesh
 }
