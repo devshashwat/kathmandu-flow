@@ -1,3 +1,5 @@
+import { pavers } from './surfaces'
+import { paving } from './facades'
 import sights from './sights.json'
 import { Batch, local, type Point, type XYZ } from './geometry'
 
@@ -448,7 +450,341 @@ function smallSite(kind: string, w: number): Model {
   }
 }
 
+// Modern palace by Benjamin Polk. The centre bay has a tall tapered glazed
+// recess. The two broad, low roofs have a much shallower pitch than the temples.
+const narayanhiti: Model = (b, x, z, close) => {
+  const angle = 0.106,
+    p = frame(x, z, angle)
+  const box = (u: number, y: number, v: number, w: number, h: number, d: number, c: string) =>
+    b.box(...p(u, y, v), w, h, d, c, angle)
+  const pink = '#f1c9b5',
+    brick = '#bf6343',
+    copper = '#52625e',
+    dark = '#293539'
+  const roof = (u: number, v: number, y: number, w: number, d: number, h: number) => {
+    box(u, y - 0.18, v, w, 0.38, d, '#503c30')
+    const hull = (s: number, t: number) => {
+      const r = 1 - 0.61 * t
+      return p(u + (s * w * r) / 2, y + h * t, v + (d * r) / 2)
+    }
+    for (const s of [-1, 1]) {
+      b.quad(hull(-1, 0), hull(1, 0), hull(1, 1), hull(-1, 1), copper)
+      b.quad(
+        hull(s, 0),
+        hull(s, 1),
+        p(u + s * w * 0.195, y + h, v - d * 0.195),
+        p(u + s * w * 0.5, y, v - d * 0.5),
+        '#4a534e',
+      )
+    }
+    b.quad(
+      p(u - w / 2, y, v - d / 2),
+      p(u + w / 2, y, v - d / 2),
+      p(u + w * 0.195, y + h, v - d * 0.195),
+      p(u - w * 0.195, y + h, v - d * 0.195),
+      copper,
+    )
+    box(u, y + h, v, w * 0.4, 0.17, d * 0.4, '#384544')
+    if (close)
+      for (let i = -w / 2 + 1; i < w / 2; i += 1.2)
+        box(u + i, y - 0.42, v + d / 2 - 0.98, 0.22, 0.41, 1.94, timber)
+  }
+  box(0, 4.8, 0, 94, 9.6, 12, brick)
+  for (const side of [-1, 1]) {
+    for (const [u, w, h, v] of [
+      [15, 14, 16, 1],
+      [29, 14, 12, 0],
+      [43, 14, 9, -2],
+    ]) {
+      box(u * side, h / 2, v, w, h, 18, brick)
+      roof(u * side, v, h, w + 1.8, 20, 1.55)
+      for (let f = 3; f < h; f += 4) {
+        box(u * side, f, v + 9.04, w - 0.6, 1.85, 0.17, dark)
+        box(u * side, f - 1, v + 9.24, w, 0.21, 0.6, pink)
+        for (let i = -6; i < 7; i += close ? 1.55 : 3)
+          box(u * side + i, f, v + 9.15, 0.19, 2, 0.24, pink)
+      }
+    }
+    for (let i = 0; i < 3; i++) {
+      box(side * (2.5 - i * 1.15), 3.5, 12.88, 0.085, 6.95, 0.18, brass)
+    }
+    box(7.2 * side, 13, 8, 3.6, 26, 12, pink)
+    box(4.5 * side, 4, 14, 0.74, 8, 2.4, pink)
+  }
+  box(0, 12.5, 3, 17.4, 25, 19, pink)
+  box(0, 7.9, 13, 16, 0.75, 5.2, brick)
+  for (const side of [-1, 1]) {
+    // Recessed glass doors below the overhanging entrance canopy.
+    box(5.6 * side, 5.1, 14, 0.48, 5.5, 0.48, pink)
+    box(0, 5.1 + side * 1.9, 12.94, 7.9, 0.12, 0.21, brass)
+  }
+  box(0, 4, 12.61, 8, 7.9, 0.3, dark)
+  for (let i = -6; i <= 6; i++) {
+    const t = i / 6,
+      h = 22 - 2.6 * t * t
+    box(i * 0.51, (8 + h) / 2, 12.84, 0.53, h - 8, 0.16, dark)
+    box(i * 0.51, (8 + h) / 2, 12.96, 0.058, h - 8, 0.1, '#b9afa5')
+  }
+  for (let i = 9; i <= 21; i += 1.7) box(0, i, 13, i > 20 ? 5 : 6.65, 0.09, 0.11, '#a4927b')
+  roof(0, 6, 25.4, 23, 22, 2.85)
+  box(0, 29, 6, 8.3, 1.65, 8.3, dark)
+  roof(0, 6, 30, 11, 11, 1.5)
+  b.drum(...p(0, 31.5, 6), 0.56, 0.03, 2.5, brass)
+  // Faceted white tower and crowning finial to the east of the entrance.
+  b.drum(...p(24, 0, 6), 4.4, 2.6, 19, pink, 8)
+  b.drum(...p(24, 19, 6), 2.6, 2, 17, pink, 8)
+  b.drum(...p(24, 36, 6), 2, 0.24, 2.4, '#938678', 8)
+  b.drum(...p(24, 38, 6), 0.28, 0.04, 1.7, brass)
+  for (let i = 0; i < 8; i++) {
+    const a = (i * tau) / 8
+    box(24 + 1.92 * Math.sin(a), 34.6, 6 + 1.92 * Math.cos(a), 0.52, 2, 0.52, dark)
+  }
+  for (let j = 0; j < 7; j++) box(0, 0.15 + j * 0.21, 20 - j * 0.68, 10, 0.3, 0.75, '#b89d88')
+}
+const palaceFence: Model = (b, x, z, close) => {
+  const a = -0.055,
+    p = frame(x, z, a)
+  // Keep the drive through the central gates clear.
+  for (const s of [-1, 1]) {
+    b.box(...p(25 * s, 0.62, 0), 40, 1.25, 0.86, '#9e5440', a)
+    b.box(...p(25 * s, 1.4, -1), 40, 2.8, 1.5, '#315028', a)
+    for (let i = 5; i <= 45; i += close ? 1 : 4) {
+      const post = i % 10 === 5
+      b.box(
+        ...p(i * s, post ? 2 : 1.94, 0),
+        post ? 0.72 : 0.06,
+        post ? 4 : 2,
+        post ? 0.72 : 0.06,
+        post ? '#dbb391' : timber,
+        a,
+      )
+      if (post) b.drum(...p(i * s, 4, 0), 0.55, 0.05, 0.7, '#626d65', 4)
+      if (i % 4 === 1) b.drum(...p(i * s, 0.05, -3), 0.084, 0.056, 7.6, '#cecbc1', 6)
+    }
+  }
+}
+const patanPalace: Model = (b, x, z, close) => {
+  const a = 0.19,
+    p = frame(x, z, a)
+  const box = (u: number, y: number, v: number, w: number, h: number, d: number, c: string) =>
+    b.box(...p(u, y, v), w, h, d, c, a)
+  box(0, 5.4, 0, 12, 10.8, 45, '#ae5737')
+  for (const h of [0.55, 3.8, 7.2, 10.6]) box(-0.15, h, 0, 12.8, 0.28, 45.5, timber)
+  for (let i = -6; i <= 6; i++) {
+    for (const h of [2, 5.5, 8.9]) {
+      const door = !i && h === 2
+      box(-6.1, h, i * 3.25, 0.4, door ? 3.5 : 2, 2.6, door ? gold : timber)
+      box(-6.36, h, i * 3.25, 0.2, door ? 3.1 : 1.65, 2.14, '#211513')
+      if (close)
+        for (const k of [-1, 0, 1])
+          box(-6.5, h, i * 3.25 + k * 0.88, 0.17, 1.8, 0.12, door ? brass : '#7e492d')
+    }
+    if (close) box(-7.05, 10.4, i * 3.25, 2.65, 0.24, 0.24, '#43261a')
+  }
+  for (const s of [-1, 1]) {
+    b.quad(p(8.6 * s, 10.8, -24), p(8.6 * s, 10.8, 24), p(0, 14, 20), p(0, 14, -20), '#8d4329')
+    b.quad(
+      p(-8.6, 10.8, 24 * s),
+      p(8.6, 10.8, 24 * s),
+      p(0, 14, 20 * s),
+      p(0, 14, 20 * s),
+      '#ab5734',
+    )
+  }
+  box(0, 14, 0, 0.47, 0.44, 41, '#d48152')
+  for (const i of [-1, 1]) b.drum(...p(0, 14, 19 * i), 0.37, 0.08, 1.43, gold)
+}
+
+const krishna: Model = (b, x, z, close) => {
+  const a = 0.26,
+    stone = '#847664',
+    cap = '#b6a58c',
+    shade = '#463d36'
+  for (let i = 0; i < 6; i++)
+    b.box(x, 0.24 + i * 0.42, z, 14.4 - 0.57 * i, 0.48, 14.4 - 0.57 * i, i % 2 ? stone : cap, a)
+  for (const [floor, r, h, n] of [
+    [2.55, 5.5, 3.6, 7],
+    [6.6, 4.45, 3.2, 5],
+    [10.25, 2.75, 2.9, 3],
+  ]) {
+    b.box(x, floor + h / 2, z, r * 1.18, h, r * 1.18, shade, a)
+    for (let side = 0; side < 4; side++) {
+      const yaw = a + (side * tau) / 4,
+        p = frame(x, z, yaw)
+      for (let i = 0; i < n; i++) {
+        const u = r * ((i * 2) / n - 1),
+          w = (2 * r) / n
+        b.box(...p(u, floor + h / 2, r), 0.36, h, 0.36, stone, yaw)
+        b.box(...p(u, floor + h - 0.49, r), 0.65, 0.46, 0.65, cap, yaw)
+        if (close) {
+          const arch = (t: number, top = false) =>
+            p(u + t * w, floor + h - (top ? 0 : 0.2 + 0.68 * (2 * t - 1) ** 2), r + 0.09)
+          for (let j = 0; j < 6; j++)
+            b.quad(
+              arch(j / 6),
+              arch((j + 1) / 6),
+              arch((j + 1) / 6, true),
+              arch(j / 6, true),
+              stone,
+            )
+        }
+      }
+    }
+    b.box(x, floor + h + 0.2, z, 2 * r + 1.1, 0.45, 2 * r + 1.1, cap, a)
+    b.box(x, floor + h + 0.09, z, 2 * r + 1.25, 0.14, 2 * r + 1.25, stone, a)
+  }
+  // Two rings of 12 and 8 satellite shrines around the dominant shikhara.
+  for (const [n, r, y] of [
+    [12, 5.3, 6.6],
+    [8, 4, 10.25],
+  ]) {
+    for (let j = 0; j < n; j++) {
+      const p = frame(x, z, a + (Math.floor((j * 4) / n) * tau) / 4)
+      const [u, , v] = p(r * ((8 * (j % (n / 4))) / n - 1), 0, r)
+      b.drum(u, y, v, 0.88, 0.83, 0.45, stone, 4, a + Math.PI / 4)
+      b.drum(u, y + 0.45, v, 1, 0.33, 0.84, cap, 4, a + Math.PI / 4)
+      b.drum(u, y + 1.29, v, 0.25, 0.02, 0.72, gold)
+    }
+  }
+  b.drum(x, 13.55, z, 3.15, 2.34, 4.85, stone, 16)
+  b.drum(x, 18.4, z, 2.34, 1.17, 2.72, cap, 16)
+  if (close)
+    for (let i = 0; i < 16; i++) {
+      const p = frame(x, z, a + (tau * i) / 16)
+      b.quad(
+        p(-0.12, 13.56, 3.25),
+        p(0.12, 13.56, 3.25),
+        p(0.1, 18.4, 2.4),
+        p(-0.1, 18.4, 2.4),
+        cap,
+      )
+    }
+  b.drum(x, 21.12, z, 1.45, 1.28, 0.66, shade, 16)
+  b.drum(x, 21.78, z, 0.84, 0.075, 2.45, gold, 12)
+}
+const shahidGate: Model = (b, x, z, close) => {
+  const p = frame(x, z, 0.07),
+    stone = '#b29d78',
+    ash = '#897c63'
+  const arch = (center: number, w: number, y: number, h: number, sag: number) => {
+    // Cross-section rises towards a pointed crown, with two lower flanking arches.
+    for (const s of [-1, 1]) {
+      const edge = (t: number, r: number, d: number) =>
+        p(center + s * t * w, y + h * (1 - t ** 1.89) * (0.98 + 0.02 * Math.cos(t * 5)) + r, d)
+      const count = close ? 18 : 7
+      for (let i = 0; i < count; i++) {
+        const t = i / count,
+          k = (i + 1) / count
+        for (const d of [-0.72, 0.72])
+          b.quad(
+            edge(t, 0, d),
+            edge(k, 0, d),
+            edge(k, sag, d),
+            edge(t, sag, d),
+            i % 3 ? stone : '#bea986',
+          )
+        for (const r of [0, sag])
+          b.quad(edge(t, r, -0.72), edge(k, r, -0.72), edge(k, r, 0.72), edge(t, r, 0.72), ash)
+      }
+    }
+  }
+  arch(0, 6.8, 1.5, 6.7, 1.44)
+  arch(0, 2.15, 9.52, 3.15, 0.59)
+  for (const s of [-1, 1]) {
+    b.box(...p(s * 2.06, 10.96, 0), 0.58, 4.05, 1.5, stone, 0.07)
+    b.box(...p(s * 9.9, 0.86, 0), 5.8, 1.73, 1.45, stone, 0.07)
+    b.box(...p(s * 9.9, 1.64, 0), 5.95, 0.21, 1.7, ash, 0.07)
+    for (const u of [7.14, 12.69]) b.box(...p(s * u, 3.5, 0), 0.67, 3.64, 1.52, stone, 0.07)
+    arch(s * 9.9, 2.9, 1.47, 3.05, 0.83)
+    b.box(...p(s * 10, 5.38, 0), 6.3, 0.36, 1.89, ash, 0.07)
+    for (const u of [6.8, 12.8]) b.box(...p(s * u, 1, 0), 1.32, 2.1, 1.68, stone, 0.07)
+  }
+  b.box(x, 13.22, z, 6.1, 0.44, 2, ash, 0.07)
+  for (const [u, h] of [
+    [0, 13.4],
+    [10, 5.51],
+    [-10, 5.51],
+  ]) {
+    for (const s of [-1, 1])
+      for (const d of [-1, 1]) {
+        const roof = (t: number, v: number) =>
+          p(u + s * t * 3.1, h + (v === 0 ? 0 : v + (1 - t) ** 3 * 1.42), d)
+        for (let j = 0; j < 6; j++)
+          b.quad(
+            roof(j / 6, 0),
+            roof((j + 1) / 6, 0),
+            roof((j + 1) / 6, 0.34),
+            roof(j / 6, 0.34),
+            stone,
+          )
+      }
+  }
+  const statue = (u: number, h: number) => {
+    b.box(...p(u, h + 0.22, 0), 1, 0.44, 1, '#564b39')
+    b.drum(...p(u, h + 0.44, 0), 0.32, 0.48, 0.66, '#39332d')
+    b.drum(...p(u, h + 1.1, 0), 0.19, 0.24, 0.4, '#483629')
+    b.drum(...p(u, h + 1.5, 0), 0.25, 0.05, 0.26, brass)
+  }
+  statue(0, 9.55)
+  for (const u of [-10.65, -9.15, 9.15, 10.65]) statue(u, 1.7)
+}
+const kathesimbhu: Model = (b, x, z, close) => {
+  for (let i = 0; i < 3; i++) b.drum(x, i * 0.37, z, 7 - i * 0.6, 7 - i * 0.6, 0.39, white, 24)
+  for (let i = 0; i < 9; i++) {
+    const r = (j: number) => 5.5 * Math.cos(j * 0.146)
+    const h = (j: number) => 1.15 + 5.6 * Math.sin(j * 0.146)
+    b.drum(x, h(i), z, r(i), r(i + 1), h(i + 1) - h(i), white, 24)
+  }
+  b.box(x, 7.73, z, 3.1, 2.46, 3.1, '#d5a953')
+  wisdomEyes(b, x, z, 7.8, 3.1)
+  for (let i = 0; i < 13; i++)
+    b.drum(x, 8.96 + i * 0.42, z, 1.65 - i * 0.1, 1.44 - i * 0.1, 0.42, brass, 12)
+  b.drum(x, 14.42, z, 1, 0.05, 1.4, gold)
+  if (close) prayerFlags(b, x, z, 14.36, 9, 2, 10)
+}
+function monumentColumn(wings: boolean): Model {
+  return (b, x, z) => {
+    b.box(x, 0.38, z, 1.72, 0.82, 1.72, '#776651')
+    b.drum(x, 0.78, z, 0.53, 0.41, 5.9, '#aba188', 8)
+    b.drum(x, 6.68, z, 0.43, 0.96, 0.47, '#3f3935')
+    b.drum(x, 7.15, z, 0.68, 0.38, 0.86, gold)
+    b.drum(x, 8.01, z, 0.29, 0.24, 0.48, brass)
+    b.drum(x, 8.49, z, 0.34, 0.03, 0.55, gold)
+    if (wings) {
+      for (const s of [-1, 1])
+        b.quad(
+          [x, 7.4, z],
+          [x + 0.27, 7.85, z + s * 0.85],
+          [x + 0.73, 8.67, z + s * 1.02],
+          [x + 0.17, 7.97, z],
+          brass,
+        )
+    } else {
+      b.drum(x - 0.32, 7.66, z, 0.15, 0.24, 1.52, brass)
+      b.drum(x - 0.22, 9.18, z, 0.65, 0.43, 0.26, brass)
+      b.drum(x - 0.22, 9.44, z, 0.12, 0.03, 0.26, gold)
+    }
+  }
+}
+
 const sites: Site[] = [
+  { center: [85.3180179, 27.7149086], radius: 51, model: narayanhiti },
+  { center: [85.317849, 27.7133161], radius: 0, model: palaceFence },
+  { center: [85.3149734, 27.69958], radius: 2, model: shahidGate },
+  { center: [85.3097563, 27.7095419], radius: 6.3, model: kathesimbhu },
+  { center: [85.312224, 27.7073663], radius: 3.5, model: pagoda(0.25, 7.2, 3, 2.1, 2, true) },
+  { center: [85.3249641, 27.6736225], radius: 7.7, model: krishna },
+  { center: [85.3253354, 27.6734438], radius: 15, model: patanPalace },
+  { center: [85.325062, 27.6735977], radius: 1, model: monumentColumn(true) },
+  { center: [85.3250167, 27.6732932], radius: 1, model: monumentColumn(false) },
+  { center: [85.3251827, 27.6738729], radius: 7.1, model: pagoda(0.22, 14, 3, 4.5, 4) },
+  { center: [85.3251336, 27.6737111], radius: 7, model: pagoda(0.27, 13.4, 2, 4.8, 4, true) },
+  { center: [85.3249561, 27.6732096], radius: 6.2, model: pagoda(0.24, 12, 3, 4.5, 5) },
+  { center: [85.3246111, 27.6731453], radius: 9.5, model: pagoda(0.14, 14, 3, 18, 8) },
+  { center: [85.3252229, 27.6732017], radius: 8.5, model: pagoda(0.2, 15.5, 3, 5, 4, true) },
+  { center: [85.3260464, 27.6765808], radius: 10, model: pagoda(0.18, 17, 5, 4, 4) },
+  { center: [85.324622, 27.6752375], radius: 6, model: pagoda(0.2, 11, 3, 2, 2, true) },
+
   { center: [85.30633, 27.704257], radius: 3.5, model: smallSite('shrine', 4) },
   {
     center: [85.3066962, 27.704578],
@@ -500,16 +836,32 @@ function nearby(origin: Point) {
   return list
 }
 export function replacesBuilding(x: number, z: number, origin: Point): boolean {
-  for (const { center, radius } of nearby(origin)) {
+  for (const { center, radius, model } of nearby(origin)) {
     const dx = (center[0] - origin[0]) * 98625 - x
     if (Math.abs(dx) > radius) continue
     const dz = (origin[1] - center[1]) * 110810 - z
-    if (dx * dx + dz * dz < radius * radius) return true
+    if (model === narayanhiti || model === patanPalace) {
+      const a = model === narayanhiti ? 0.106 : 0.19
+      const along = dx * Math.cos(a) + dz * Math.sin(a)
+      const depth = dz * Math.cos(a) - dx * Math.sin(a)
+      if (
+        model === narayanhiti ? Math.abs(depth) < 14 : Math.abs(along) < 7.4 && Math.abs(depth) < 23
+      )
+        return true
+    } else if (dx * dx + dz * dz < radius * radius) return true
   }
   return false
 }
 
 export function landmarks(b: Batch, origin: Point) {
+  const [px, pz] = local([85.32504, 27.67334], origin)
+  if (Math.hypot(px, pz) < 285) {
+    // Brick court between the temple terraces and the museum, with stone edging.
+    const start: Point = [px - 11.75, pz + 55],
+      end: Point = [px + 11.75, pz - 55]
+    pavers(b, start, end, 33, 0.048, paving.brick)
+    for (const edge of [-1, 1]) pavers(b, start, end, 1.5, 0.05, paving.stone, edge * 17.25)
+  }
   const [u, v] = local([85.30643, 27.70423], origin)
   if (Math.hypot(u, v) < 280) {
     const p = frame(u, v, 0.21)

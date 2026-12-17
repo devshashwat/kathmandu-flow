@@ -1,3 +1,4 @@
+import { Contacts, collapse } from './impact'
 import {
   DataTexture,
   DoubleSide,
@@ -129,7 +130,7 @@ export function movingScene(
   const lanes = []
   for (const s of paths) {
     const pedestrians = rng((s.road.osmWayId ?? 731) * 29)
-    for (let i = 0; i < Math.floor(s.length / 14); i++) {
+    for (let i = 0; i < Math.floor(s.length / (ride ? 9 : 14)); i++) {
       const direction = pedestrians() > 0.5 ? 1 : -1
       walkers.push({
         s,
@@ -165,7 +166,7 @@ export function movingScene(
           // Leave a wider choice of position inside the lane for motorcycles.
           const room = Math.max(0, s.width / s.laneCount - (box.max.z - box.min.z))
           const bias = (random() - 0.5) * room * (room > 3 ? 0.42 : 0.19)
-          return { model, bias, shift: (j + random() * 0.22) * gap }
+          return { model, bias, wait: 0, hold: 0, shift: (j + random() * 0.22) * gap }
         })
         lanes.push({
           s,
@@ -225,41 +226,98 @@ export function movingScene(
   }
   const traffic = lanes,
     sidewalk = walkers
-  function update(time: number, rider?: Point, lens?: Point) {
+  const contacts = new Contacts()
+  const reactions = new WeakMap<object, { lag: number; fall: number; yield: number }>()
+  let previous = 0,
+    age = 0
+  function update(time: number, rider?: Point, lens?: Point, seconds = 0) {
+    const dt = Math.max(0, Math.min(0.16, time - previous))
+    previous = time
+    age += seconds
+    contacts.clear()
+    let nearbyCars = 0,
+      nearbyPeople = 0
     const [rx, rz] = rider ?? [0, 0]
     for (const actor of actors) actor.count = 0
-    for (const { s, model, start, speed, offset } of sidewalk) {
-      const p = s.at((((start + time * speed) % s.length) + s.length) % s.length, offset)
+    for (const walker of sidewalk) {
+      const { s, model, start, speed, offset } = walker
+      let state = reactions.get(walker)
+      if (!state) {
+        state = { lag: 0, fall: -10, yield: 0 }
+        reactions.set(walker, state)
+      }
+      const since = age - state.fall
+      if (since < 3.35) state.lag += dt
+      const p = s.at(
+        (((start + (time - state.lag) * speed) % s.length) + s.length) % s.length,
+        offset,
+      )
       const mesh = people[model]
       if (mesh.count >= maxPeoplePerStyle || (p.x - rx) ** 2 + (p.z - rz) ** 2 > 148 ** 2) continue
-      if (rider && Math.hypot(p.x - rx, p.z - rz) < 1.15) continue
-      const stride = Math.sin((time * Math.abs(speed) + start) * 4.48)
+      const distance = Math.hypot(p.x - rx, p.z - rz)
+      const down = collapse(since)
+      const cross = (p.z - rz) * Math.cos(p.angle) - (p.x - rx) * Math.sin(p.angle)
+      const avoid =
+        rider && distance < 5 && since > 3.5
+          ? Math.sign(cross || 1) * Math.min(0.57, (5 - distance) * 0.2)
+          : 0
+      state.yield += (avoid - state.yield) * Math.min(1, dt * 3.5)
+      p.x -= Math.sin(p.angle) * state.yield
+      p.z += Math.cos(p.angle) * state.yield
+      if (rider && distance < 12) {
+        nearbyPeople++
+        if (since > 3.5)
+          contacts.bodies.push({
+            x: p.x,
+            z: p.z,
+            c: 1,
+            s: 0,
+            half: 0.29,
+            width: 0.29,
+            kind: 'pedestrian',
+            hit: () => {
+              state.fall = age
+            },
+          })
+      }
+      const stride = Math.sin(((time - state.lag) * Math.abs(speed) + start) * 4.48) * (1 - down)
       const y = ground(p.x, p.z) + 0.205
-      const yaw = -p.angle + (speed < 0 ? Math.PI : 0)
+      const yaw = down ? Math.atan2(rz - p.z, p.x - rx) : -p.angle + (speed < 0 ? Math.PI : 0)
       dummy.position.set(p.x, y + 0.015, p.z)
       dummy.rotation.set(0, yaw, 0, 'YXZ')
-      shade(1.24, 0.94)
+      shade(1.48 + down * 1.5, 1.04)
       // Hips rise at mid-stance and dip as the leading heel hits the ground.
+      const tilt = -down * 1.48
       const hip = y + 0.844 - 0.044 * stride ** 2
-      dummy.position.y = hip - 0.844
+      function joint(lateral: number, height: number, swing: number) {
+        const push = -Math.sin(tilt) * height + down * 0.2
+        dummy.position.set(
+          p.x + Math.sin(yaw) * lateral + Math.cos(yaw) * push,
+          hip - 0.844 + height * Math.cos(tilt) + 0.165 * down,
+          p.z + Math.cos(yaw) * lateral - Math.sin(yaw) * push,
+        )
+        dummy.rotation.set(0, yaw, tilt + swing, 'YXZ')
+      }
+      joint(0, 0, 0)
       dummy.updateMatrix()
       mesh.setMatrixAt(mesh.count++, dummy.matrix)
       for (const side of [-1, 1]) {
-        const dx = Math.sin(yaw) * side
-        const dz = Math.cos(yaw) * side
-        dummy.position.set(p.x + 0.088 * dx, hip, p.z + 0.088 * dz)
-        dummy.rotation.z = stride * side * 0.375
+        joint(0.088 * side, 0.844, stride * side * 0.375 + down * side * 0.18)
         dummy.updateMatrix()
         legs.setMatrixAt(legs.count++, dummy.matrix)
-        dummy.position.set(p.x + 0.213 * dx, hip + 0.48, p.z + 0.213 * dz)
-        dummy.rotation.z = -stride * side * 0.324
+        joint(
+          (0.213 + 0.12 * down) * side,
+          1.324,
+          -stride * side * 0.324 + down * 0.42 + Math.abs(state.yield) * side * 0.45,
+        )
         dummy.updateMatrix()
         arms.setMatrixAt(arms.count++, dummy.matrix)
       }
     }
     for (const { s, cars, offset, reverse, speed, start } of traffic)
       for (const car of cars) {
-        const d = (time * speed + start + car.shift) % s.length
+        if (car.hold > age) car.wait += dt
+        const d = ((time - car.wait) * speed + start + car.shift) % s.length
         const distance = reverse ? s.length - d : d
         const model = vehicles[car.model]
         if (model.count >= maxVehiclesPerStyle) continue
@@ -278,23 +336,42 @@ export function movingScene(
           const gap = (rx - mx) * Math.cos(a) + (rz - mz) * Math.sin(a)
           const width = model.geometry.boundingBox!.max.z
           const t = Math.min(1, Math.max(0, (18 - Math.abs(gap)) / 12))
-          const shift = Math.max(0, width + 1 - Math.abs(lateral - delta))
+          const shift = Math.max(0, width + 0.68 - Math.abs(lateral - delta))
+          if (
+            Math.abs(lateral - delta) < width + 0.8 &&
+            gap * (reverse ? -1 : 1) > 0 &&
+            Math.abs(gap) < model.geometry.boundingBox!.max.x + 4
+          )
+            car.hold = Math.max(car.hold, age + 0.25)
           const sgn = lateral > delta ? 1 : -1
           const max = s.width / 2 - width - 0.15
           lateral = Math.max(-max, Math.min(max, lateral + shift * sgn * t * t * (3 - 2 * t)))
         }
         const x = mx - Math.sin(a) * lateral
         const z = mz + Math.cos(a) * lateral
-        // Hide only vehicles that would surround the camera or cross the rider.
+        if (rider && Math.hypot(x - rx, z - rz) < 14) {
+          nearbyCars++
+          const box = model.geometry.boundingBox!
+          contacts.bodies.push({
+            x,
+            z,
+            c: Math.cos(a),
+            s: Math.sin(a),
+            half: box.max.x,
+            width: box.max.z,
+            kind: 'vehicle',
+            hit: () => {
+              car.hold = age + 3.5
+            },
+          })
+        }
+        // Keep the camera clear of tall vehicles.
         if (rider && lens) {
           const box = model.geometry.boundingBox!
           const clip = (cx: number, cz: number) =>
             Math.abs((x - cx) * Math.cos(a) + (z - cz) * Math.sin(a)) < box.max.x + 0.71 &&
             Math.abs(-(x - cx) * Math.sin(a) + (z - cz) * Math.cos(a)) < box.max.z + 0.47
-          if (
-            clip(rx, rz) ||
-            (box.max.y > 1.8 && (clip(...lens) || clip((lens[0] + rx) / 2, (lens[1] + rz) / 2)))
-          )
+          if (box.max.y > 1.8 && (clip(...lens) || clip((lens[0] + rx) / 2, (lens[1] + rz) / 2)))
             continue
         }
         const yaw = -a + (reverse ? Math.PI : 0)
@@ -336,9 +413,11 @@ export function movingScene(
       }
       wing.instanceMatrix.needsUpdate = true
     })
+    return { nearbyCars, nearbyPeople }
   }
   return {
     group,
+    contacts,
     update,
     dispose() {
       for (const mesh of [...actors, ...birds]) {

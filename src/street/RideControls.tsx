@@ -53,6 +53,9 @@ export function useRiderInput(s: Session) {
       }
       if (!down) return
       switch (k) {
+        case 'h':
+          if (s.profile.sound) s.sound.horn()
+          break
         case 'e':
           s.action()
           break
@@ -87,12 +90,17 @@ export function useRiderInput(s: Session) {
     function visibility() {
       s.sync()
     }
+    const unlock = () => s.unlock()
+    window.addEventListener('pointerdown', unlock)
+    window.addEventListener('keydown', unlock)
     window.addEventListener('keydown', key)
     window.addEventListener('keyup', key)
     window.addEventListener('blur', blur)
     window.addEventListener('pagehide', blur)
     document.addEventListener('visibilitychange', visibility)
     return () => {
+      window.removeEventListener('pointerdown', unlock)
+      window.removeEventListener('keydown', unlock)
       window.removeEventListener('keydown', key)
       window.removeEventListener('keyup', key)
       window.removeEventListener('blur', blur)

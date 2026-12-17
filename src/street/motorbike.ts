@@ -1,3 +1,4 @@
+import { collapse, type Spill } from './impact'
 import {
   BoxGeometry,
   BufferGeometry,
@@ -260,7 +261,13 @@ function legs() {
   return legs
 }
 
-export type RiderPose = { lean?: number; brake?: boolean; hasGoal?: boolean }
+export type RiderPose = {
+  spill?: Spill
+  struckGoal?: boolean
+  lean?: number
+  brake?: boolean
+  hasGoal?: boolean
+}
 
 export function motorbike() {
   const root = new Group(),
@@ -280,8 +287,16 @@ export function motorbike() {
     new MeshBasicMaterial({ color: '#f63420' }),
   )
   tail.position.set(0, 0.731, 0.902)
-  bike.add(p.mesh(), front, rear, tail, coat, head, boots)
-  root.add(contactShadow(), bike)
+  const rider = new Group(),
+    hip = new Group(),
+    shade = contactShadow()
+  rider.add(coat, head, boots)
+  rider.position.y = -0.87
+  hip.add(rider)
+  bike.add(p.mesh(), front, rear, tail)
+  const bodyShade = contactShadow()
+  bodyShade.scale.set(0.68, 1, 0.95)
+  root.add(shade, bodyShade, bike, hip)
   let roll = 0,
     planted = 1
   return {
@@ -291,13 +306,42 @@ export function motorbike() {
       rear.rotation.x = front.rotation.x = roll
       const stop = Math.max(0, 1 - Math.abs(speed) / 1.7)
       planted += (stop - planted) * (1 - Math.exp(-dt * 14))
-      boots.morphTargetInfluences![0] = planted
       const lean = ride?.lean ?? 0
-      bike.rotation.z = lean
+      const hit = ride?.spill
+      const down = hit ? collapse(hit.age) : 0,
+        side = hit?.side ?? 1
+      const lift =
+        hit?.age !== undefined && hit.age < 0.65 ? Math.sin((Math.PI * hit.age) / 0.65) * 0.26 : 0
+      const slide = hit ? Math.min(1, hit.age / 0.84) * (1 - Math.max(0, (hit.age - 2.3) / 1)) : 0
+      bike.rotation.z = lean * (1 - down) + side * down * 1.37
+      bike.position.y = down * 0.29
+      hip.position.set(
+        side * down * 1.08,
+        0.87 - 0.52 * down + lift,
+        -slide * Math.min(1.75, (hit?.speed ?? 0) * 0.125),
+      )
+      hip.rotation.set(
+        -down * 1.49,
+        -side * down * 0.32,
+        lean * (1 - down) - side * 0.12 * down,
+        'YXZ',
+      )
+      bodyShade.visible = down > 0.035
+      bodyShade.position.set(hip.position.x, 0.038, hip.position.z)
+      bodyShade.rotation.z = -side * down * 0.32
+      bodyShade.material.opacity = down
+      shade.position.x = -down * side * 0.18
+      shade.scale.x = 1 + down * 0.45
+      boots.morphTargetInfluences![0] = planted * (1 - down)
+      front.rotation.y = lean * 0.24 + side * down * 0.35
       const bob = 0.005 * Math.sin(time * 7) * Math.min(1, Math.abs(speed) * 0.3)
       coat.position.y = bob
       head.position.set(0, 1.597 + bob, -0.135)
-      head.rotation.set(0.015 * Math.sin(time * 2.3), lean * 0.47, -lean * 0.42)
+      head.rotation.set(
+        0.015 * Math.sin(time * 2.3),
+        lean * 0.47 + side * down * 0.52,
+        -lean * 0.42,
+      )
       tail.material.color.setHex(ride?.brake ? 0xff9774 : 0xe82216)
     },
   }

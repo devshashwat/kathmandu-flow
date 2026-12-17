@@ -1,8 +1,9 @@
-import { applyFacadeUV } from './facades'
+import { kiosk, vendorSites } from './market'
+import { applyFacadeUV, paving } from './facades'
 import { dry, type Cover } from './cover'
 import { landmarks, replacesBuilding } from './landmarks'
 import { planting, shrub } from './vegetation'
-import { causeway, ground, sections, surfaces, interpolate } from './surfaces'
+import { pavers, causeway, ground, sections, surfaces, interpolate } from './surfaces'
 import { Batch, local, rng, type Point } from './geometry'
 import { buildings } from './buildings'
 import type { Footprint } from './district'
@@ -23,8 +24,13 @@ export function streets(roads: readonly Road[], origin: Point) {
         const angle = Math.atan2(dz, dx)
         return { a, b, start, end: length, angle }
       })
-      const laneCount = Math.max(road.direction === 'two-way' ? 2 : 1, road.lanes)
-      const width = Math.max(5, laneCount * 3.8) + (road.name === 'Durbar Marg' ? 2 : 0)
+      const shared = road.highway === 'residential' || road.highway === 'living_street'
+      const laneCount = shared ? 1 : Math.max(road.direction === 'two-way' ? 2 : 1, road.lanes)
+      const width = shared
+        ? road.highway === 'living_street'
+          ? 3
+          : 3.6
+        : Math.max(5, laneCount * 3.8) + (road.name === 'Durbar Marg' ? 2 : 0)
       const at = (d: number, offset = 0) => {
         const { a, start, angle } =
           segments.find((s) => s.end >= d) ?? segments[segments.length - 1]
@@ -65,6 +71,19 @@ function streetDetail(
   plants: ReturnType<typeof planting>,
 ) {
   const { segments, width: w, length, road, laneCount, at } = path
+  // A shared galli has continuous paving and edge drains instead of traffic
+  // paint, zebra crossings and the raised sidewalks of a main road.
+  if (road.highway === 'residential' || road.highway === 'living_street') {
+    const brick = road.highway === 'living_street'
+    for (const { a, b: end } of segments) {
+      sections(a, end, 6, (p, q) => {
+        if (Math.hypot(...p) < 220) pavers(b, p, q, w, 0.091, brick ? paving.brick : paving.stone)
+        else b.strip(p, q, w, 0.091, brick ? '#b37d65' : '#92918c')
+        for (const s of [-1, 1]) b.strip(p, q, 0.118, 0.097, '#706963', s * (w / 2 - 0.06))
+      })
+    }
+    return
+  }
   const durbar = road.name === 'Durbar Marg'
   const random = rng([...road.id].reduce((sum, s) => Math.imul(sum, 31) + s.charCodeAt(0), 3))
   const step = (d: number, o: number): Point => {
@@ -105,7 +124,17 @@ function streetDetail(
         if (junction([sx, sz])) continue
         b.strip(p, q, 0.31, 0.104, '#787368', side * (w / 2 - 0.155))
         b.strip(p, q, 0.1, 0.12, '#d7b864', side * (w / 2 - 0.37))
-        b.strip(p, q, 2, 0.205, durbar ? '#bfaa98' : '#baa892', g)
+        if (Math.hypot(x, z) < 185) {
+          pavers(
+            b,
+            p,
+            q,
+            2,
+            0.205,
+            road.name === 'New Road' || durbar ? paving.block : paving.stone,
+            g,
+          )
+        } else b.strip(p, q, 2, 0.205, durbar ? '#bfaa98' : '#baa892', g)
         const offset = side * (w / 2 + 0.105)
         const cx = x - Math.sin(angle) * offset,
           cz = z + Math.cos(angle) * offset
@@ -113,16 +142,6 @@ function streetDetail(
           b.box(cx, 0.1, cz, l + 0.02, 0.26, 0.245, '#d3c8b3', angle)
           const n = Math.ceil(l / 1.4)
           for (let j = 0; j < n; j++) {
-            const [u, v] = interpolate(p, q, j / n)
-            const a = u - Math.sin(angle) * g,
-              c = v + Math.cos(angle) * g
-            b.strip(
-              [a - Math.cos(angle) * 0.012, c - Math.sin(angle) * 0.012],
-              [a + Math.cos(angle) * 0.012, c + Math.sin(angle) * 0.012],
-              1.53,
-              0.216,
-              '#938477',
-            )
             if (durbar && j % 2 === 0)
               b.box(
                 cx + Math.cos(angle) * l * ((j + 0.5) / n - 0.5),
@@ -254,6 +273,7 @@ export function districtModel(
   surfaces(b, features, pond)
   causeway(b, pond)
   const plants = planting(b, features, paths, origin)
+  for (const site of vendorSites(features, paths, origin, plants.occupied)) kiosk(b, site)
   for (const path of paths) streetDetail(b, path, paths, plants)
   if (Math.hypot(...pond) < 425) {
     const random = rng(984)

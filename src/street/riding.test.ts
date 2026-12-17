@@ -1,3 +1,4 @@
+import { Contacts, collapse, consequence } from './impact'
 import { describe, expect, it } from 'vitest'
 import { atRest, advance, districtObstacles, walls, wrapAngle } from './riding'
 
@@ -128,5 +129,36 @@ describe('continuous riding', () => {
     expect(city.cameraRange(0, 0, Math.PI, 6)).toBeLessThan(2)
     expect(city.cameraRange(0, 0, 0, 6)).toBe(6)
     expect(wrapAngle(-Math.PI * 2 + 0.12)).toBeCloseTo(0.12)
+  })
+})
+
+describe('street impacts', () => {
+  it('tests the leading axle in both directions and permits backing away', () => {
+    const c = new Contacts()
+    c.bodies.push({
+      kind: 'pedestrian',
+      x: 0,
+      z: -1,
+      c: 1,
+      s: 0,
+      half: 0.25,
+      width: 0.25,
+      hit: () => {},
+    })
+    expect(c.probe(0, 0, 0, 1)?.kind).toBe('pedestrian')
+    expect(c.probe(0, 0, 0, -1)).toBeUndefined()
+    expect(c.probe(0, 0, Math.PI, -1)?.kind).toBe('pedestrian')
+    expect(c.probe(1, 0, 0, 1)).toBeUndefined()
+    c.clear()
+    expect(c.probe(0, 0, 0, 1)).toBeUndefined()
+  })
+  it('distinguishes a parking scrape, pedestrian collision and fall', () => {
+    expect(consequence('vehicle', 0.8).hard).toBe(false)
+    expect(consequence('pedestrian', 3).fee).toBeGreaterThan(consequence('vehicle', 6).fee)
+    expect(consequence('obstacle', 10).delay).toBe(10)
+    expect(collapse(0)).toBe(0)
+    expect(collapse(0.3)).toBeGreaterThan(0)
+    expect(collapse(1)).toBe(1)
+    expect(collapse(3.3)).toBe(0)
   })
 })

@@ -1,3 +1,4 @@
+import { valleyRoads } from './navigation'
 import { useEffect, useRef, useState, useReducer } from 'react'
 import { roadNetworkUrl, type Road } from '../data'
 import { routes } from './stories'
@@ -67,7 +68,12 @@ function JobHud({ s }: { s: Session }) {
   if (s.offer) {
     const o = s.offers[0]
     return (
-      <section className="ride-offer floating">
+      <section className="ride-offer floating" aria-label="Dispatch phone">
+        <div className="phone-top">
+          <span>FLOW</span>
+          <i />
+          <span>4G ▮▮▮</span>
+        </div>
         <div className="new-order">
           <I name="box" size={18} /> New order <span>{fare(o.pay)}</span>
           <button aria-label="Dismiss order and free ride" onClick={() => s.skip()}>
@@ -188,7 +194,13 @@ function Rider({ roads }: { roads: Road[] }) {
   const full = s.screen === 'map'
   const close = () => s.open('ride')
   return (
-    <main className="ride-world" aria-label="Kathmandu Flow delivery game">
+    <main
+      onClickCapture={(e) => {
+        if (s.profile.sound && (e.target as Element).closest('button')) s.sound.tap()
+      }}
+      className="ride-world"
+      aria-label="Kathmandu Flow delivery game"
+    >
       <canvas
         className="ride-viewport"
         ref={canvas}
@@ -205,6 +217,16 @@ function Rider({ roads }: { roads: Road[] }) {
         <>
           <div className="ride-vignette" />
           <div className="ride-hud" hidden={full}>
+            <button
+              className="ride-horn floating circle-button"
+              aria-label="Horn"
+              onClick={() => {
+                if (s.profile.sound) s.sound.horn()
+                else s.toggleSound()
+              }}
+            >
+              <I name={p.sound ? 'sound' : 'mute'} />
+            </button>
             <div className="ride-jobs">
               <JobHud s={s} />
             </div>
@@ -270,7 +292,7 @@ function Rider({ roads }: { roads: Road[] }) {
               </span>
             </div>
             <TouchControls s={s} />
-            {job && s.near && (
+            {job && !s.ride.recovering && s.near && (
               <button className="ride-action honey" onClick={() => s.action()}>
                 {s.slow ? (
                   <>
@@ -283,7 +305,9 @@ function Rider({ roads }: { roads: Road[] }) {
               </button>
             )}
             <div className="ride-notifications" aria-live="polite">
-              {s.announcement && <span>{s.announcement}</span>}
+              {(s.announcement || s.ride.recovering) && (
+                <span>{s.announcement || 'Getting back on the bike…'}</span>
+              )}
             </div>
             <a
               className="ride-credit"
@@ -333,7 +357,7 @@ export function Game() {
         const data = await r.json()
         if (!Array.isArray(data.roads) || !data.roads.length)
           throw new Error('No streets available')
-        if (!ctrl.signal.aborted) setRoads(data.roads)
+        if (!ctrl.signal.aborted) setRoads(valleyRoads(data.roads))
       })
       .catch(() => {
         if (!ctrl.signal.aborted) fail(true)

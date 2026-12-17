@@ -1,3 +1,4 @@
+import patan from './patan.json'
 import { shortestPaths, type IndexedGraph } from '../core/graph'
 import type { Road } from '../data'
 import { places } from './places'
@@ -18,9 +19,44 @@ export function worldPoint([lng, lat]: RidePoint): RidePoint {
 
 export const rideStart = { x: -302.9, z: 160, yaw: 2.899 }
 
+// The ride graph extends south over the Bagmati. These rows never enter
+// the archived Kathmandu traffic assignment. See docs/DATA_SOURCES.md.
+type PatanRow = [number, string, string, boolean, RidePoint[]]
+export function valleyRoads(roads: Road[]): Road[] {
+  const supplement = (patan as PatanRow[]).map(
+    ([osmWayId, label, highway, oneWay, coordinates], i): Road => {
+      const narrow = highway === 'residential' || highway === 'living_street'
+      const id = 'valley-' + osmWayId + '-' + i
+      const lengthMeters = coordinates
+        .slice(1)
+        .reduce((sum, b, j) => sum + gap(worldPoint(coordinates[j]), worldPoint(b)), 0)
+      return {
+        id,
+        osmWayId,
+        name: label || (narrow ? 'Galli' : 'Lalitpur'),
+        highway,
+        lengthMeters,
+        coordinates,
+        direction: oneWay ? 'one-way' : 'two-way',
+        speedKph: highway.startsWith('primary') || highway === 'trunk' ? 35 : 24,
+        lanes: narrow || oneWay ? 1 : 2,
+        capacityPcuPerHour: 0,
+        flowEdgeIds: narrow ? [] : oneWay ? [id] : [id, id + '-back'],
+        source: 'OpenStreetMap',
+        attributeStatus: 'estimated',
+        speedSource: 'Class default',
+        lanesSource: 'Class default',
+        capacitySource: 'Engineering assumption',
+        scope: 'Boundary support',
+      }
+    },
+  )
+  return roads.concat(supplement)
+}
+
 type StopSeed = [string, string, RidePoint, string]
 
-// Game catalog v1, selected by hand on 2026-12-16. Districts and landmarks
+// Game catalog v2, extended 2026-12-17. Districts and landmarks
 // reference public/data/network/kathmandu-context.geojson, places.ts and the
 // OSM anchors documented in docs/DATA_SOURCES.md and docs/LANDMARKS.md.
 // Road approaches use kmc-osm-20261207-v1 (© OpenStreetMap contributors,
@@ -45,6 +81,49 @@ const approaches: Record<string, string> = {
   dharahara: 'The lane beside the tower at Sundhara.',
 }
 const landmarks: StopSeed[] = [
+  [
+    'narayanhiti',
+    'Narayanhiti Palace',
+    [85.317849, 27.7133161],
+    'The south gate of the former royal palace at the top of Durbar Marg.',
+  ],
+  ['shahid-gate', 'Shahid Gate', [85.3149734, 27.69958], 'The memorial arch near Sundhara.'],
+  [
+    'kathesimbhu',
+    'Kathesimbhu Stupa',
+    [85.3097563, 27.7095419],
+    'The lane leading to the courtyard stupa in the old city.',
+  ],
+  [
+    'annapurna',
+    'Annapurna Temple',
+    [85.312224, 27.7073663],
+    'The temple at the market crossing in Asan.',
+  ],
+  [
+    'patan-square',
+    'Patan Durbar Square',
+    [85.3247948, 27.673148],
+    'The approach to the palace courtyards in Lalitpur.',
+  ],
+  [
+    'krishna-mandir',
+    'Krishna Mandir',
+    [85.3249641, 27.6736225],
+    'The stone temple in Patan Durbar Square.',
+  ],
+  [
+    'golden-temple',
+    'Golden Temple',
+    [85.324622, 27.6752375],
+    'Kwa Bahal, north of Patan Durbar Square.',
+  ],
+  [
+    'kumbeshwar',
+    'Kumbeshwar Temple',
+    [85.3260464, 27.6765808],
+    'The tall pagoda near the ponds of northern Patan.',
+  ],
   [
     'ratna',
     'Ratna Park',
@@ -76,6 +155,19 @@ const landmarks: StopSeed[] = [
   ],
 ]
 const districts: StopSeed[] = [
+  ['kupondole', 'Kupondole', [85.3167, 27.6865], 'South of the Bagmati crossing from Thapathali.'],
+  [
+    'pulchowk',
+    'Pulchowk',
+    [85.317, 27.6771],
+    'A road junction near the engineering campus in Lalitpur.',
+  ],
+  [
+    'patan-dhoka',
+    'Patan Dhoka',
+    [85.32037, 27.678],
+    'The western gateway to the old city of Patan.',
+  ],
   ['exhibition', 'Exhibition Road', [85.316833, 27.702302], 'The west end of Exhibition Road.'],
   [
     'thamel',
@@ -168,6 +260,18 @@ const districts: StopSeed[] = [
   ['dallu', 'Dallu', [85.295996, 27.710896], 'On the west side of the Bishnumati.'],
 ]
 const shops: StopSeed[] = [
+  [
+    'bara',
+    'Patan Bara Stall',
+    [85.32413, 27.67358],
+    'Fresh bara at a market stall in the lanes of Patan.',
+  ],
+  [
+    'yomari',
+    'Kumbeshwar Yomari',
+    [85.32683, 27.67623],
+    'Pick up a box of steamed sweets by the temple.',
+  ],
   [
     'press',
     'Marg Print Shop',

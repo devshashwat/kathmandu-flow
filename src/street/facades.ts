@@ -63,6 +63,11 @@ export function applyFacadeUV(b: Batch, g: BufferGeometry) {
   return g
 }
 
+// Allocate former campus window variants for street textures. Sharing
+// the facade atlas keeps pavements and walls in the same district draw calls.
+export const paving = { brick: 40, stone: 41, block: 42 }
+export const cartLabel = 43
+
 export const plaster = ['#b86349', '#f1d8ae', '#9ecbc5', '#e4a991', '#80a0ae', '#f6eddd']
 export const shopColors = [
   '#99312b',
@@ -121,7 +126,7 @@ export function createFacadeAtlas() {
       fade(-8, 0, 256, 46, '#36231554')
       rect(-8, 219, 256, 21, arch ? sill : brick ? wood : '#49352427')
       rect(-8, 219, 256, 3, '#fff6d977')
-      if (k === 6) continue
+      if (k === 6 && !arch) continue
       const w = door ? 106 : office ? 229 : k === 2 ? 96 : k === 5 ? 182 : 146,
         x = 120 - w / 2,
         y = office ? 10 : arch ? 26 : 43,
@@ -289,7 +294,61 @@ export function createFacadeAtlas() {
       }
     } else for (let x = 0; x < 240; x += 24) rect(x, 0, 12, 240, '#a9412f')
   }
+  for (const tile of Object.values(paving)) {
+    cell(tile)
+    const brick = tile === paving.brick,
+      block = tile === paving.block
+    const tones = brick
+      ? ['#b2755b', '#ad7056', '#b67f65', '#be8568', '#a76e58']
+      : block
+        ? ['#aa9483', '#bca28e', '#b29781', '#957f72', '#b49683']
+        : ['#97938b', '#8b8985', '#9f9a93', '#909089', '#a7a196']
+    const width = brick ? 24 : block ? 30 : 48,
+      height = brick ? 12 : block ? 20 : 30
+    rect(-8, -8, 256, 256, brick ? '#6f4c3c' : '#67655f')
+    c.save()
+    c.beginPath()
+    c.rect(-8, -8, 256, 256)
+    c.clip()
+    for (let row = -1; row <= 240 / height; row++) {
+      const y = height * row
+      for (let col = -1; col <= 240 / width; col++) {
+        const x = col * width + (row % 2 ? width / 2 : 0)
+        const tone = tones[Math.floor(r() * tones.length)]
+        c.beginPath()
+        c.roundRect(x + 0.5, y + 0.5, width - 1, height - 1, block ? 3 : 1)
+        c.fillStyle = tone
+        c.fill()
+        rect(x + 2, y + 1, width - 4, 1, '#fff4dc56')
+        rect(x + 1, y + 2, 1, height - 4, '#fff4dc36')
+        rect(x + 2, y + height - 2, width - 4, 1, '#402d263c')
+        for (let k = 0; k < 7; k++)
+          rect(
+            x + 1 + r() * (width - 4),
+            y + 1 + r() * (height - 3),
+            r() * 2.1,
+            1,
+            r() < 0.5 ? '#1b191533' : '#fff9df36',
+          )
+      }
+    }
+    c.restore()
+  }
   function signs(nepali: boolean) {
+    const shopNames = nepali ? ['मःम', 'फलफूल', 'चिया घर'] : ['MOMO', 'FRUIT', 'CHIYA']
+    for (let i = 0; i < 3; i++) {
+      cell(cartLabel + i)
+      rect(-8, -8, 256, 256, ['#992e26', '#11554a', '#265173'][i])
+      rect(1, 10, 238, 218, '#f6d7a2')
+      rect(4, 18, 232, 202, ['#992e26', '#11554a', '#265173'][i])
+      c.textAlign = 'center'
+      c.save()
+      c.scale(1, 3)
+      c.font = 'bold 48px "Noto Sans Devanagari Variable", sans-serif'
+      c.fillStyle = '#fff3d8'
+      c.fillText(shopNames[i], 120, 57, 206)
+      c.restore()
+    }
     for (let i = 0; i < 8; i++) {
       cell(48 + i)
       rect(-8, -8, 256, 70, shopColors[i])

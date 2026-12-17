@@ -12,8 +12,8 @@ export interface Footprint {
 }
 const cache = new Map<string, Promise<VectorTile>>()
 let context: Promise<FeatureCollection> | undefined
-export async function tile(x: number, y: number) {
-  const url = import.meta.env.BASE_URL + 'data/city/15/' + x + '/' + y + '.pbf'
+export async function tile(x: number, y: number, layer = 'city') {
+  const url = import.meta.env.BASE_URL + 'data/' + layer + '/15/' + x + '/' + y + '.pbf'
   let load = cache.get(url)
   if (!load) {
     load = fetch(url)
@@ -39,34 +39,45 @@ export async function district(origin: Point) {
   for (let x = Math.floor(x0 - 0.39); x <= x0 + 0.39; x++)
     for (let y = Math.floor(y0 - 0.39); y <= y0 + 0.39; y++) {
       if (x < 24146 || x > 24154 || y < 13753 || y > 13761) continue
-      tasks.push(
-        tile(x, y)
-          .then((t) => {
-            const layer = t.layers.city,
-              features: Footprint[] = []
-            if (!layer) return features
-            for (let i = 0; i < layer.length; i++) {
-              const f = layer.feature(i),
-                p = f.properties
-              const ring = f
-                .loadGeometry()[0]
-                ?.map(({ x: u, y: v }): Point => [
-                  (x - x0 + u / f.extent) * 1083.5,
-                  (y - y0 + v / f.extent) * 1077.4,
-                ])
-              if (!ring || !ring.some(([u, v]) => Math.abs(u) < 420 && Math.abs(v) < 420)) continue
-              const cx = ring.reduce((a, b) => a + b[0], 0) / ring.length / 1083.5 + x0
-              const cy = ring.reduce((a, b) => a + b[1], 0) / ring.length / 1077.4 + y0
-              if (p.kind === 'building' && (Math.floor(cx) !== x || Math.floor(cy) !== y)) continue
-              features.push({ ring, kind: String(p.kind), h: Number(p.h), paint: Number(p.paint) })
-            }
-            return features
-          })
-          .catch(() => {
-            partial = true
-            return []
-          }),
-      )
+      // Supplemental Patan tiles share zoom and extent with the KMC set.
+      const firstRow = [13758, 13759, 13759, 13760, 13760][x - 24148]
+      const layers = y >= firstRow ? ['city', 'patan'] : ['city']
+      for (const source of layers)
+        tasks.push(
+          tile(x, y, source)
+            .then((t) => {
+              const layer = t.layers.city,
+                features: Footprint[] = []
+              if (!layer) return features
+              for (let i = 0; i < layer.length; i++) {
+                const f = layer.feature(i),
+                  p = f.properties
+                const ring = f
+                  .loadGeometry()[0]
+                  ?.map(({ x: u, y: v }): Point => [
+                    (x - x0 + u / f.extent) * 1083.5,
+                    (y - y0 + v / f.extent) * 1077.4,
+                  ])
+                if (!ring || !ring.some(([u, v]) => Math.abs(u) < 420 && Math.abs(v) < 420))
+                  continue
+                const cx = ring.reduce((a, b) => a + b[0], 0) / ring.length / 1083.5 + x0
+                const cy = ring.reduce((a, b) => a + b[1], 0) / ring.length / 1077.4 + y0
+                if (p.kind === 'building' && (Math.floor(cx) !== x || Math.floor(cy) !== y))
+                  continue
+                features.push({
+                  ring,
+                  kind: String(p.kind),
+                  h: Number(p.h),
+                  paint: Number(p.paint),
+                })
+              }
+              return features
+            })
+            .catch(() => {
+              partial = true
+              return []
+            }),
+        )
     }
   context ??= fetch(mapContextUrl)
     .then((r) => r.json())

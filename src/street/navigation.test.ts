@@ -3,18 +3,33 @@ import { describe, expect, it, vi } from 'vitest'
 import { district } from './district'
 import { inside } from './vegetation'
 import type { Road } from '../data'
-import { createNavigation, rideStart, worldPoint, type RidePoint } from './navigation'
+import { valleyRoads, createNavigation, rideStart, worldPoint, type RidePoint } from './navigation'
 
 const roads: Road[] = JSON.parse(
   readFileSync('public/data/network/kathmandu-network.json', 'utf8'),
 ).roads
-const nav = createNavigation(roads)
+const nav = createNavigation(valleyRoads(roads))
 const start: RidePoint = [rideStart.x, rideStart.z]
 const separation = (a: RidePoint, b: RidePoint) => Math.hypot(a[0] - b[0], a[1] - b[1])
 const length = (line: RidePoint[]) =>
   line.slice(1).reduce((n, p, i) => n + separation(p, line[i]), 0)
 
 describe('Delivery navigation', () => {
+  it('reaches the Patan palace district across the Bagmati', () => {
+    const patan = nav.stops.find((s) => s.id === 'patan-square')!
+    expect(nav.route(start, patan.point).length).toBeGreaterThan(10)
+    for (const [id, lng, lat] of [
+      ['patan-square', 85.3247948, 27.673148],
+      ['krishna-mandir', 85.3249641, 27.6736225],
+      ['kumbeshwar', 85.3260464, 27.6765808],
+      ['golden-temple', 85.324622, 27.6752375],
+      ['annapurna', 85.312224, 27.7073663],
+      ['kathesimbhu', 85.3097563, 27.7095419],
+    ] as const) {
+      const stop = nav.stops.find((s) => s.id === id)!
+      expect(separation(stop.point, worldPoint([lng, lat])), id).toBeLessThan(60)
+    }
+  })
   it('opens with a forward ride to two consecutive stops on Durbar Marg', () => {
     const [shop, campus] = nav.stops
     expect([shop.id, campus.id]).toEqual(['momo', 'campus'])
@@ -52,6 +67,9 @@ describe('Delivery navigation', () => {
       for (const [x, z] of [start, ...nav.stops.map((s) => s.point)]) {
         const map = await district([85.32 + x / 98625, 27.71 - z / 110810])
         expect(map.partial).toBe(false)
+        if (z > 3900 && x > 300 && x < 650) {
+          expect(map.features.filter((f) => f.kind === 'building').length).toBeGreaterThan(100)
+        }
         const footprint: RidePoint[] = [
           [0, 0],
           [0.4, 0],

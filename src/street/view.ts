@@ -1,3 +1,4 @@
+import { consequence, collapse, type Spill, type Hit } from './impact'
 import { streetBlocks } from './blocks'
 import { actors } from './actors'
 import { inside } from './vegetation'
@@ -54,6 +55,23 @@ export function createView(
 ) {
   const ride = game?.ride
   const bikeMotion = atRest()
+  let spill: Spill | undefined,
+    immunity = 0,
+    struckGoal = false
+  function impact(kind: Hit, side: number, hit?: () => void) {
+    const velocity = Math.abs(bikeMotion.speed)
+    if (!ride || spill || immunity > 0 || velocity < 0.45) return
+    const hard = consequence(kind, velocity).hard
+    immunity = hard ? 4.25 : 0.5
+    if (hard) {
+      hit?.()
+      spill = { age: 0, speed: velocity, kind, side: side < 0 ? -1 : 1 }
+      ride.recovering = true
+      forward = turn = 0
+      orbit = look = 0
+    }
+    ride.impact(kind, velocity)
+  }
   let colliders = walls([])
   const guide = ride ? roadGuide() : undefined
   let worldOrigin: Point = [0, 0]
@@ -209,6 +227,10 @@ export function createView(
   }
   function recover(position: Position) {
     if (!ride) return
+    spill = undefined
+    ride.recovering = false
+    struckGoal = false
+    immunity = 0.35
     side = forward = turn = orbit = look = heldLook = 0
     viewYaw = heading = yaw = position.yaw
     Object.assign(bikeMotion, atRest(yaw))
@@ -220,6 +242,29 @@ export function createView(
     wake()
   }
   function moveBike(dx: number, dz: number) {
+    if (!immunity && ride) {
+      const nextX = x + dx,
+        nextZ = z + dz
+      const body = animation?.contacts.probe(
+        nextX,
+        nextZ,
+        bikeMotion.yaw,
+        Math.sign(bikeMotion.speed),
+      )
+      if (body) {
+        impact(body.kind, (x - body.x) * Math.cos(yaw) - (z - body.z) * Math.sin(yaw), body.hit)
+        return false
+      }
+      if (ride.goal) {
+        const [u, v] = destination()
+        if (Math.hypot(nextX - u, nextZ - v) < 1.04 && (u - x) * dx + (v - z) * dz > 0) {
+          impact('pedestrian', 1, () => {
+            struckGoal = true
+          })
+          return false
+        }
+      }
+    }
     const free = (u: number, v: number) => {
       const east = u + worldOrigin[0],
         south = v + worldOrigin[1]
@@ -238,26 +283,30 @@ export function createView(
       z += dz
     } else if (Math.abs(dx) > Math.abs(dz) * 0.45 && free(x + dx, z)) x += dx
     else if (Math.abs(dz) > Math.abs(dx) * 0.45 && free(x, z + dz)) z += dz
-    else return false
+    else {
+      impact('obstacle', bikeMotion.steering)
+      return false
+    }
     return true
   }
   function rideCamera(y: number, dt: number) {
     if (!ride) return
     const velocity = Math.abs(bikeMotion.speed)
     const portrait = width < height
-    const desired = (4.7 + (reduced ? 0 : velocity * 0.027)) / zoom
+    const down = spill ? collapse(spill.age) : 0
+    const desired = (4.7 + down * 1.2 + (reduced ? 0 : velocity * 0.027)) / zoom
     const a = viewYaw + orbit + (ride.lookBack ? Math.PI : 0)
     const limit = colliders.cameraRange(x, z, a, desired)
     boom = Math.min(limit, boom + (limit - boom) * (1 - Math.exp(-dt * 6.5)))
     const cx = x + boom * Math.sin(a),
       cz = z + boom * Math.cos(a)
     const high = Math.max(0, boom - 5)
-    const lift = Math.max(2.62, 2.91 + high * 0.53 + (ground(cx, cz) - y) * 0.72)
+    const lift = down * 0.75 + Math.max(2.62, 2.91 + high * 0.53 + (ground(cx, cz) - y) * 0.72)
     // When backed against a wall, raise the boom and look down from above.
     const heightM = y + lift + Math.max(0, 2.6 - boom) * 0.59
     eye.fov = (portrait ? 71 : 61) + (reduced ? 0 : velocity * 0.22)
     eye.position.set(cx, heightM, cz)
-    eye.lookAt(x, y + 1.99 + look * (1.25 + boom * 0.24) + high * 0.052, z)
+    eye.lookAt(x, y + 1.99 - down * 1.36 + look * (1.25 + boom * 0.24) + high * 0.052, z)
     ride.report(
       { x: x + worldOrigin[0], z: z + worldOrigin[1], yaw: heading },
       bikeMotion.speed * 3.6,
@@ -343,7 +392,16 @@ export function createView(
       if (!paused) {
         const wasMoving =
           bikeMotion.speed || bikeMotion.steering || Math.abs(bikeMotion.lean) > 0.001
-        advance(bikeMotion, dt, side, -forward, ride.brake, moveBike)
+        immunity = Math.max(0, immunity - dt)
+        if (spill) {
+          dirty = true
+          spill.age += dt
+          if (spill.age >= 3.3) {
+            spill = undefined
+            ride.recovering = false
+            struckGoal = false
+          }
+        } else advance(bikeMotion, dt, side, -forward, ride.brake, moveBike)
         yaw = heading = bikeMotion.yaw
         if (turn) {
           orbit = wrapAngle(orbit - turn * dt * 2.3)
@@ -455,13 +513,23 @@ export function createView(
       ride ? bikeMotion.speed : Math.hypot(side, forward) * speed,
       elapsed,
       game?.picked ?? false,
-      ride ? { lean: bikeMotion.lean, brake: bikeMotion.braking, hasGoal: !!ride.goal } : undefined,
+      ride
+        ? {
+            spill,
+            struckGoal,
+            lean: bikeMotion.lean,
+            brake: bikeMotion.braking,
+            hasGoal: !!ride.goal,
+          }
+        : undefined,
     )
-    animation?.update(
+    const ambient = animation?.update(
       elapsed,
       ride ? [x, z] : undefined,
       ride ? [eye.position.x, eye.position.z] : undefined,
+      dt,
     )
+    if (ride && ambient && !paused) ride.ambience(ambient.nearbyCars, ambient.nearbyPeople)
     renderer.clear()
     renderer.render(composite, camera)
     renderer.render(moving, camera)

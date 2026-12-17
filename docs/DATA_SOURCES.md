@@ -78,3 +78,17 @@ Story catalog SHA-256 `06f6168f8bccc40508096c4448bfc5e4ea8deee6593af12c87a1851c3
 ## Delivery game stops
 
 On 2026-12-16 the game added a catalog of 56 hand-authored stops in [navigation.ts](../src/street/navigation.ts) (v1, SHA-256 `098187097c7bba64793a228ab42996b8ba06489eb01a6b64cfe98c1cea36d511`). These use the bundled OSM context, existing landmark references and the road snapshot `kmc-osm-20261207-v1` above. Opening positions are in game metres east and south of 85.32° E, 27.71° N. Other seeds use longitude and latitude. Stops are projected onto connected road segments and tested for building clearance. The OSM-derived geometry is © OpenStreetMap contributors under ODbL 1.0. The vendors, meetings, traffic and payouts are fictional. The game routes are approximate and unsuitable for real travel.
+
+## Patan and Kathmandu street overlay
+
+On 2026-12-17 the game added 13 destinations to the [ride catalog](../src/street/navigation.ts) (v2, SHA-256 `8a45c5d5734abeafb1fa7dfefc7d1972412b020b7bf30c5af2a79a7d442350aa`). These include the Lalitpur palace district, Kumbeshwar, both sides of the Thapathali crossing, and markets in the historic centre of Kathmandu. The game uses street approaches to monuments. Entrances, paving, stalls and lane widths are approximate.
+
+The [Patan overlay index](../public/data/patan/index.json) records the 2026-12-07 Geofabrik Nepal PBF snapshot, extraction windows, generation time, generator and SHA-256 hashes for the road list and all 14 supplementary tiles. © OpenStreetMap contributors, [ODbL 1.0](https://www.openstreetmap.org/copyright). The [road list](../src/street/patan.json) contains 640 sections. Each row holds an OSM way ID, street label, highway class, one-way flag and longitude/latitude pairs in travel order. The base Kathmandu road graph remains unchanged. The extra segments include Patan arterials and selected residential streets around Patan and Asan. The game estimates speeds and lane counts and omits some access and turn restrictions.
+
+The `city` layer of the additional zoom-15 vector tiles contains 18,606 building outlines, 172 green areas, 486 lanes and 559 local streets. Counts refer to source ways before tile clipping. The generator excludes features with representative points inside the Kathmandu municipal polygon and uses the existing street tile rules for heights and finish colors. Coverage includes central Patan and approaches across the Bagmati. It does not cover all of Lalitpur.
+
+Rebuild from the project root in a fresh output directory with the project's Python data dependencies, npm dependencies and GDAL installed.
+
+```sh
+python tools/data/scripts/prepare_patan.py --extract /path/to/nepal.osm.pbf --generated-at 2026-12-17T12:28:33Z
+```

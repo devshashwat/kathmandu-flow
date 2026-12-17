@@ -347,7 +347,26 @@ export function buildings(b: Batch, features: Footprint[], origin: Point, paths:
             : style * 8 +
               (entrance ? 7 : blank ? 6 : wall() < 0.75 ? variant : Math.floor(wall() * 6))
           panel(left, right, y, y + storey, 0, 'white')
-          facadeUV(b, cell, side > 0)
+          facadeUV(b, campus && cell < 46 ? 46 : cell, side > 0)
+          if (detail && (entrance || shop)) {
+            // A raised stone sill and a shallow step above the storm drain.
+            const mid = (left + right) * 0.5
+            const w = shop ? step - 0.11 : Math.min(step, 1.55)
+            b.box(...at(mid, 0.089, 0.25), w, 0.19, 0.5, '#887c71', angle)
+            b.box(...at(mid, 0.19, 0.16), w - 0.06, 0.188, 0.34, '#b3a598', angle)
+            if (brick && !shop) {
+              for (const s of [-1, 1])
+                b.box(
+                  ...at(mid + s * w * 0.47, storey * 0.45, 0.046),
+                  0.094,
+                  storey * 0.9,
+                  0.144,
+                  '#462a21',
+                  angle,
+                )
+              b.box(...at(mid, storey * 0.897, 0.1), w + 0.19, 0.14, 0.29, '#5b3528', angle)
+            }
+          }
           if (shop && dist < 122 && cell !== 53 && wall() < 0.67) {
             const high = storey * 0.73
             b.quad(
@@ -358,6 +377,21 @@ export function buildings(b: Batch, features: Footprint[], origin: Point, paths:
               shopColors[cell - 48],
             )
             if (cell === 51 || cell === 48) facadeUV(b, 62)
+            if (detail && (cell === 54 || cell === 55 || cell === 48)) {
+              // Stock stacked along the shutter jamb, clear of the entrance.
+              const crate = left + 0.45
+              b.box(...at(crate, 0.395, 0.35), 0.58, 0.29, 0.45, '#996239', angle)
+              b.box(...at(crate, 0.545, 0.35), 0.54, 0.069, 0.42, '#68823d', angle)
+              for (let f = 0; f < 4; f++)
+                b.box(
+                  ...at(crate - 0.19 + f * 0.124, 0.62, 0.45),
+                  0.103,
+                  0.116,
+                  0.15,
+                  f % 2 ? '#db842b' : '#bd5035',
+                  angle,
+                )
+            }
             panel(left, right, high - 0.36, high - 0.23, 0.92, shopColors[cell - 48])
           }
           if (detail && front && j > 0 && !blank && !glass) {

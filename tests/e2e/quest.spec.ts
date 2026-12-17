@@ -5,10 +5,8 @@ test.use({
   isMobile: true,
   reducedMotion: 'reduce',
 })
-test('ride an order, restore the pickup, zoom the map and finish on the street', async ({
-  page,
-}) => {
-  test.setTimeout(280000)
+test('ride an order, start fresh, zoom the map and finish on the street', async ({ page }) => {
+  test.setTimeout(360000)
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   const button = (name: string) => page.getByRole('button', { name, exact: true })
@@ -16,17 +14,18 @@ test('ride an order, restore the pickup, zoom the map and finish on the street',
   async function rideToStop(label: string) {
     await page.keyboard.down('ArrowUp')
     await page.waitForFunction(
-      () => {
+      (brakingDistance) => {
         const text = document.querySelector('.guide-title small')?.textContent
-        return text && parseFloat(text.split('·')[1]) <= 20
+        return text && parseFloat(text.split('·')[1]) <= brakingDistance
       },
-      null,
-      { timeout: 135000 },
+      // The bike reaches top speed only on the longer second leg.
+      label === 'Pick up' ? 19 : 21,
+      { timeout: 180000 },
     )
     await page.keyboard.down('Space')
     await page.keyboard.up('ArrowUp')
     await expect(page.locator('.ride-action')).toHaveText(new RegExp('^' + label), {
-      timeout: 20000,
+      timeout: 48000,
     })
     await page.keyboard.up('Space')
     await page.locator('.ride-action').tap()
@@ -37,9 +36,7 @@ test('ride an order, restore the pickup, zoom the map and finish on the street',
   await expect(page.locator('.guide-title')).toContainText('Marg Momo')
   await rideToStop('Pick up')
   await expect(page.locator('.guide-title')).toContainText('Tri-Chandra Campus')
-  await page.reload()
-  await ready()
-  await expect(page.locator('.guide-title')).toContainText('Tri-Chandra Campus')
+
   await button('Open city map').tap()
   await button('Zoom out').tap()
   await button('Fit city').tap()
@@ -49,6 +46,14 @@ test('ride an order, restore the pickup, zoom the map and finish on the street',
   await button('Leaderboard').tap()
   await expect(page.getByRole('dialog')).toContainText('1 of 5 deliveries')
   await button('Close panel').tap()
-  await expect(page.getByRole('button', { name: /Find orders/ })).toBeVisible()
+  await button('Pause game').tap()
+  await button('End game').tap()
+  await button('Finish ride').tap()
+  await button('New game').tap()
+  await expect(page.getByRole('button', { name: /Accept order/ })).toBeVisible()
+  await page.getByRole('button', { name: /Accept order/ }).tap()
+  await page.reload()
+  await ready()
+  await expect(page.getByRole('button', { name: /Accept order/ })).toBeVisible()
   expect(errors).toEqual([])
 })

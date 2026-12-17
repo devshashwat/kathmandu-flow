@@ -105,6 +105,7 @@ const layers = [
   'river',
   'alley',
   'local-road',
+  'galli',
   'tertiary',
   'secondary',
   'primary',
@@ -163,9 +164,14 @@ function makeAtlas(roads: readonly Road[]) {
     labels: Label[] = []
   for (const road of roads) {
     const type = road.highway.split('_')[0]
-    const layer = type === 'trunk' || type === 'primary' || type === 'secondary' ? type : 'tertiary'
+    const layer =
+      type === 'residential' || type === 'living'
+        ? 'galli'
+        : type === 'trunk' || type === 'primary' || type === 'secondary'
+          ? type
+          : 'tertiary'
     addLine(atlas, layer, road.coordinates)
-    if (road.name && road.lengthMeters > 75)
+    if (road.name && road.name !== 'Galli' && road.name !== 'Lalitpur' && road.lengthMeters > 75)
       labels.push({
         name: road.name,
         point: worldPoint(road.coordinates[Math.floor(road.coordinates.length / 2)]),
@@ -180,6 +186,7 @@ const paints: Record<Layer, [string, number, number]> = {
   river: ['#2e8492', 12, 2.3],
   alley: ['#304b53', 2, 0.8],
   'local-road': ['#436069', 3.5, 1.1],
+  galli: ['#5e7578', 3, 1],
   tertiary: ['#6c8688', 5.5, 1.45],
   secondary: ['#829798', 7, 1.85],
   primary: ['#9bafac', 8.5, 2.25],
@@ -205,7 +212,11 @@ function drawBase(
   const dx = w / (2 * s) + 12,
     dz = h / (2 * s) + 12
   for (const level of layers) {
-    if ((s < 0.17 && level === 'alley') || (s < 0.05 && level === 'local-road')) continue
+    if (
+      (s < 0.17 && level === 'alley') ||
+      (s < 0.05 && (level === 'local-road' || level === 'galli'))
+    )
+      continue
     const batches = atlas.get(level) ?? terrain?.get(level)
     if (!batches) continue
     const [color, stroke, min] = paints[level]

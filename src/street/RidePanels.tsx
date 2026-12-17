@@ -169,7 +169,7 @@ function Menu({ s }: { s: Session }) {
       </div>
       <div className="ride-stats">
         <div>
-          <b>{fare(p.lifetime)}</b>Career earnings
+          <b>{fare(p.lifetime)}</b>Ride earnings
         </div>
         <div>
           <b>{p.total}</b>Deliveries
@@ -238,9 +238,16 @@ function Menu({ s }: { s: Session }) {
           Center view
         </button>
       </div>
+      <div className="panel-buttons">
+        <button onClick={() => s.open('restart')}>Restart game</button>
+        <button onClick={() => s.open('end')}>End game</button>
+      </div>
+      <p>
+        {s.crashes} {s.crashes === 1 ? 'crash' : 'crashes'} · {fare(p.repairs ?? 0)} repairs due
+      </p>
       <small className="save-hint">
         {s.saving
-          ? 'Progress saves automatically in this browser.'
+          ? 'Reloading starts fresh. Only leaderboard scores and sound preference stay on this device.'
           : 'Saving unavailable. Keep this page open to retain progress.'}
       </small>
     </>
@@ -262,7 +269,7 @@ function Help({ s }: { s: Session }) {
           <strong>Look around</strong>
           <p>
             Drag the street view to look around. Pinch or scroll to zoom the camera. C centers the
-            view. Hold Q to look back. R returns you to the nearest mapped road.
+            view. Hold Q to look back. H sounds the horn. R returns you to the nearest mapped road.
           </p>
         </div>
         <div>
@@ -270,6 +277,14 @@ function Help({ s }: { s: Session }) {
           <p>
             Tap the radar or press M to open the map. Pan, zoom out to see the city, or pick a
             place. Discovering a new stop earns 20 XP.
+          </p>
+        </div>
+        <div>
+          <strong>Ride safely</strong>
+          <p>
+            A fall breaks your streak. A pedestrian crash costs रु 100 and adds 18 seconds to your
+            order. Other crashes cost रु 50 and 10 seconds. Unpaid repairs come out of the next
+            delivery.
           </p>
         </div>
         <div>
@@ -312,6 +327,9 @@ export function RidePanels({ s }: { s: Session }) {
     complete: 'Shift complete',
     cancel: 'Cancel this order?',
     help: 'How to ride',
+    end: 'End game?',
+    restart: 'Restart game?',
+    ended: 'Ride finished',
     ride: '',
     map: '',
   }[screen]
@@ -331,10 +349,43 @@ export function RidePanels({ s }: { s: Session }) {
       <section>
         <header>
           <h2 id="panel-title">{title}</h2>
-          <button className="circle-button" aria-label="Close panel" onClick={() => s.back()}>
-            <I name="close" />
-          </button>
+          {screen !== 'ended' && (
+            <button className="circle-button" aria-label="Close panel" onClick={() => s.back()}>
+              <I name="close" />
+            </button>
+          )}
         </header>
+        {(screen === 'end' || screen === 'restart') && (
+          <>
+            <p>
+              This ends your current ride and clears unfinished orders. Completed shift scores stay
+              on this device.
+            </p>
+            <button
+              className="honey"
+              onClick={() => (screen === 'end' ? s.open('ended') : s.restart())}
+            >
+              {screen === 'end' ? 'Finish ride' : 'Start over'}
+            </button>
+            <button className="glass" onClick={() => s.back()}>
+              Cancel
+            </button>
+          </>
+        )}
+        {screen === 'ended' && (
+          <>
+            <p>
+              {s.profile.name} · {meters(s.profile.distance)} · {s.profile.xp} XP
+            </p>
+            <p>
+              {s.profile.total} deliveries · {fare(s.profile.lifetime)} earned · {s.crashes}{' '}
+              {s.crashes === 1 ? 'crash' : 'crashes'}
+            </p>
+            <button className="honey" onClick={() => s.restart()}>
+              New game
+            </button>
+          </>
+        )}
         {screen === 'menu' && <Menu s={s} />}
         {screen === 'orders' && <Orders s={s} />}
         {screen === 'scores' && <Scores s={s} />}

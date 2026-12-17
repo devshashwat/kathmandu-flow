@@ -1,3 +1,4 @@
+import { vendorSites } from './market'
 import { segmentDistance } from '../map/model'
 import type { Footprint } from './district'
 import { replacesBuilding } from './landmarks'
@@ -7,6 +8,9 @@ import type { Point } from './geometry'
 import type { Position } from './stories'
 
 export type Ride = {
+  impact: (kind: import('./impact').Hit, speed: number) => void
+  ambience: (cars: number, walkers: number) => void
+  recovering?: boolean
   goal?: Point
   position?: Position
   route?: Point[]
@@ -56,7 +60,7 @@ export function advance(
     const opposing = m.speed * gas < 0
     m.braking = brake || opposing
     const target = brake ? 0 : gas * (gas > 0 ? 20 : 4.4)
-    const acceleration = brake ? 15 : opposing ? 11 : gas === 0 ? 3.2 : gas < 0 ? 4.5 : 7.4
+    const acceleration = brake ? 17.5 : opposing ? 11 : gas === 0 ? 3.2 : gas < 0 ? 4.5 : 7.4
     m.speed = approach(m.speed, target, dt * acceleration)
     // At walking speed, let the rider plant a foot and pivot out of a tight alley.
     const absSpeed = Math.abs(m.speed)
@@ -68,6 +72,7 @@ export function advance(
     if (m.speed !== 0 && !move(-Math.sin(m.yaw) * m.speed * dt, -Math.cos(m.yaw) * m.speed * dt)) {
       m.speed = 0
       m.braking = true
+      break
     }
   }
 }
@@ -163,7 +168,9 @@ export function districtObstacles(features: Footprint[], paths: Street[], origin
   }
   const city = walls(buildings, (x, z) => replacesBuilding(x, z, origin))
   const ponds = walls(water)
+  const stalls = walls(vendorSites(features, paths, origin).map((s) => s.ring))
   function blocked(x: number, z: number) {
+    if (stalls.blocked(x, z)) return true
     const p: Point = [x, z]
     if (
       !city.blocked(x, z) &&

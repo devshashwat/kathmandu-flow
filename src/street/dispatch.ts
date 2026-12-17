@@ -64,6 +64,7 @@ export type Progress = {
   active?: Job
   waypoint?: Waypoint
   intro: boolean
+  repairs?: number
   sound: boolean
 }
 export const key = 'kathmandu-flow.rider.v1'
@@ -83,7 +84,7 @@ export const freshRide = (): Progress => ({
   scores: [],
   distance: 0,
   intro: true,
-  sound: false,
+  sound: true,
 })
 function validPoint(p: RidePoint) {
   return (
@@ -236,7 +237,9 @@ export function handoff(p: Progress, stops: RideStop[], speed: number, now: numb
   p.bestChain = Math.max(p.bestChain, p.chain)
   const tip = timely ? 25 + Math.min(5, p.chain) * 10 : 0
   const xp = timely ? 100 : 60
-  const amount = job.pay + tip
+  const repair = Math.min(p.repairs ?? 0, job.pay + tip)
+  if (repair) p.repairs = (p.repairs ?? 0) - repair
+  const amount = job.pay + tip - repair
   p.xp += xp
   p.total++
   p.deliveries++
@@ -253,5 +256,5 @@ export function handoff(p: Progress, stops: RideStop[], speed: number, now: numb
       .slice(0, 50)
     p.deliveries = p.money = p.seconds = p.onTime = 0
   }
-  return { pickup: false as const, amount, tip, xp, score }
+  return { pickup: false as const, amount, tip, xp, score, repair }
 }

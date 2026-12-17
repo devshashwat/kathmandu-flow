@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added incoming orders on a small phone, fresh rides on reload, restart and end controls, crash recovery, repair bills, time penalties, and synthesized street and bike sounds.
+- Expanded to 69 destinations with central Patan streets and landmarks, rebuilt Narayanhiti Palace, and added alley paving, food stalls, pedestrian reactions and moving shadows.
+
 - Made delivery riding the only playable role. Added a continuous 3D ride, streaming districts, a new motorbike, analog steering, a chase camera, a searchable zoomable map, 56 destinations, optional deliveries, discovery XP, tips and a local leaderboard for five-order shifts.
 
 - Replaced the postcard game with Kathmandu Stories, three playable characters, local save slots, NPC conversations and 18 street missions.

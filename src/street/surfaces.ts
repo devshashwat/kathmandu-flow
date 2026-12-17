@@ -1,3 +1,4 @@
+import { facadeUV, paving } from './facades'
 import { ShapeUtils, Vector2 } from 'three'
 import { Batch, rng, type Point } from './geometry'
 import type { Footprint } from './district'
@@ -89,6 +90,30 @@ export function sections(
   }
 }
 
+// The texture covers roughly 2.5 m. Split the longer strips into equal
+// courses and leave the distant end flat to keep the phone mesh compact.
+export function pavers(
+  b: Batch,
+  a: Point,
+  c: Point,
+  width: number,
+  y: number,
+  tile: number,
+  offset = 0,
+) {
+  const length = Math.hypot(c[0] - a[0], c[1] - a[1])
+  if (length < 0.02) return
+  const rows = Math.max(1, Math.round(length / 2.55)),
+    cols = Math.max(1, Math.round(width / 2.5))
+  for (let i = 0; i < rows; i++) {
+    const start = interpolate(a, c, i / rows),
+      end = interpolate(a, c, (i + 1) / rows)
+    for (let j = 0; j < cols; j++) {
+      b.strip(start, end, width / cols, y, 'white', offset + ((j + 0.5) * width) / cols - width / 2)
+      facadeUV(b, tile)
+    }
+  }
+}
 export function surfaces(b: Batch, features: Footprint[], pond: Point) {
   const random = rng(99)
   for (const { kind, ring } of features) {
@@ -133,26 +158,31 @@ export function surfaces(b: Batch, features: Footprint[], pond: Point) {
           const lane = kind === 'lane',
             width = lane ? 2 : 4.5
           b.strip(a, c, width + 0.42, -0.014, '#b09e85')
-          const historic = Math.hypot(x - pond[0] + 830, z - pond[1] - 400) < 265
-          b.strip(a, c, width, 0.014, historic ? '#b37d65' : lane ? '#b09f87' : '#847e74')
-          if (Math.hypot(x, z) < 98 && length > 1) {
-            // Narrow lanes share the carriageway. Add a stone drain at each edge.
+          // Model the tightly built lanes between Asan, Indra Chowk and
+          // New Road and the streets around Patan's palace as shared paving.
+          // The OSM extract has incomplete surface tags, so these are estimates.
+          const dx = x - pond[0],
+            dz = z - pond[1]
+          const core =
+            Math.hypot((dx + 610) * 0.95, dz - 250) < 525 || Math.hypot(dx - 1000, dz - 3840) < 520
+          const brick = core && (lane || Math.sin((dx + dz) * 0.005) > 0.1)
+          const tiled = lane || core
+          if (tiled && near) {
+            pavers(
+              b,
+              a,
+              c,
+              width,
+              lane ? 0.026 : 0.018,
+              brick ? paving.brick : core ? paving.stone : paving.block,
+            )
+          } else b.strip(a, c, width, 0.014, brick ? '#b37d65' : lane ? '#b09f87' : '#847e74')
+          if (Math.hypot(x, z) < 165 && length > 1) {
             for (const s of [-1, 1]) {
               const edge = s * (width / 2 - 0.14)
-              b.strip(a, c, 0.23, 0.023, historic ? '#98654e' : '#726a60', edge)
-              b.strip(a, c, 0.032, 0.024, '#494441', edge)
+              b.strip(a, c, 0.23, 0.032, core ? '#89786b' : '#726a60', edge)
+              b.strip(a, c, 0.032, 0.039, '#494441', edge)
             }
-            if (historic)
-              for (let d = 0; d < length; d += 0.37) {
-                const m = interpolate(a, c, d / length)
-                b.strip(
-                  [m[0] - 0.009 * Math.cos(angle), m[1] - 0.009 * Math.sin(angle)],
-                  [m[0] + 0.009 * Math.cos(angle), m[1] + 0.009 * Math.sin(angle)],
-                  width - 0.54,
-                  0.019,
-                  '#865b48',
-                )
-              }
           }
         }
       })

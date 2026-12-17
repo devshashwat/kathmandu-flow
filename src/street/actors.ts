@@ -1,3 +1,4 @@
+import { collapse } from './impact'
 import {
   Group,
   Mesh,
@@ -103,6 +104,8 @@ function person(id: number, tint: string) {
   root.add(shadow)
   return {
     root,
+    body,
+    shadow,
     pose: (phase: number, walking: boolean, near = false) => {
       const swing = walking ? Math.sin(phase) * 0.62 : 0
       body.position.y = Math.abs(swing) * 0.065
@@ -250,9 +253,14 @@ export function actors(id: number, stop: Stop) {
         npc.root.visible = visible && picked
         if (visible) {
           const customer = picked ? npc : dispatch
-          customer.root.position.set(u, ground(u, v) + 0.18, v)
+          const down = ride.struckGoal && ride.spill ? collapse(ride.spill.age) : 0
+          customer.root.position.set(u, ground(u, v) + 0.15, v)
+          customer.body.rotation.x = down * 1.5
+          customer.shadow.position.z = 0.78 * down
+          customer.shadow.scale.z = 0.72 + 1.85 * down
           customer.root.rotation.y = Math.atan2(u - x, v - z)
-          customer.pose(time * 5, false, Math.hypot(x - u, z - v) < 10)
+          customer.pose(time * 5, false, down === 0 && Math.hypot(x - u, z - v) < 10)
+          customer.body.position.y = 0.15 * down
         }
         return
       }

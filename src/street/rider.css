@@ -1127,3 +1127,125 @@
     animation: none;
   }
 }
+.ride-horn {
+  position: absolute;
+  top: calc(var(--top) + 60px);
+  right: var(--right);
+}
+.phone-top {
+  display: none;
+}
+@media (min-width: 901px) and (pointer: fine) and (min-height: 541px) {
+  .ride-jobs:has(.ride-offer) {
+    inset: auto var(--right) var(--bottom) auto;
+  }
+  .ride-hud:has(.ride-offer) .ride-bottom {
+    bottom: calc(var(--bottom) + 288px);
+  }
+  .ride-offer.floating {
+    width: 252px;
+    padding: 10px 14px 16px;
+    background: linear-gradient(165deg, #24475a, #0d202b 54%, #152d34);
+    border: 5px solid #081217;
+    border-radius: 30px;
+    box-shadow:
+      inset 0 0 0 1px #ffffff38,
+      0 0 0 1.5px #96a4a9,
+      0 8px 22px #07111b66;
+  }
+  .phone-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-weight: 700;
+    font-size: 10px;
+    letter-spacing: 0.07em;
+    margin: 0 5px 15px;
+    color: #dce3e4;
+  }
+  .phone-top i {
+    display: block;
+    background: #071116;
+    border-radius: 15px;
+    width: 65px;
+    height: 14px;
+  }
+  .ride-offer .order-line {
+    padding: 9px 0;
+    border-top: 1px solid #ffffff24;
+    margin-top: 10px;
+  }
+  .ride-offer .order-buttons {
+    flex-direction: column;
+    gap: 0;
+    margin-top: 4px;
+  }
+  .ride-offer .order-buttons button {
+    width: 100%;
+  }
+  .ride-offer:after {
+    content: '';
+    display: block;
+    border-radius: 9px;
+    background: #ffffffa1;
+    width: 75px;
+    height: 3px;
+    margin: 1px auto -6px;
+  }
+  .ride-world button.free-btn:not(.km-atlas button, .km-radar button) {
+    min-height: 38px;
+  }
+}
+@media (min-width: 901px) and (max-width: 1120px) {
+  .ride-keys span:nth-child(n + 3) {
+    display: none;
+  }
+}
+@media (max-width: 700px) and (orientation: portrait) {
+  .ride-horn {
+    top: auto;
+    bottom: calc(var(--bottom) + 217px);
+  }
+  .ride-offer.floating {
+    background: #0c222ff2;
+    border: 1px solid #d6f5ff66;
+    border-radius: 22px;
+    padding: 10px 14px;
+  }
+  .ride-offer .order-line {
+    display: block;
+    font-size: 13px;
+  }
+  .ride-offer .new-order {
+    font-size: 11px;
+  }
+  .ride-offer .order-buttons {
+    margin-top: 6px;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .ride-horn {
+    top: calc(var(--top) + 70px);
+    right: calc(var(--right) + 94px);
+  }
+  .ride-notifications {
+    max-width: 46%;
+    white-space: normal;
+    font-size: 13px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ride-offer {
+    animation: call-in 0.38s ease-out;
+  }
+  @keyframes call-in {
+    from {
+      transform: translateY(18px);
+      opacity: 0;
+    }
+    to {
+      transform: translateY(0);
+      opacity: 1;
+    }
+  }
+}

@@ -41,6 +41,20 @@ describe('Delivery shifts', () => {
     expect(saved.visited).toEqual(['momo', 'campus'])
     expect(saved.xp).toBe(140)
   })
+  it('collects unpaid repairs without making a payout negative', () => {
+    const p = freshRide()
+    p.repairs = 200
+    const job = makeOffers(nav, p, 0)[0]
+    accept(p, job)
+    arrive(p)
+    expect(arrive(p)).toMatchObject({ amount: 0, repair: 175 })
+    expect(p.repairs).toBe(25)
+    accept(p, job)
+    arrive(p)
+    expect(arrive(p)).toMatchObject({ amount: 160, repair: 25 })
+    expect(p.repairs).toBe(0)
+    expect(p.money).toBe(160)
+  })
   it('ranks completed shifts, keeps lifetime progress, and allows late deliveries', () => {
     const p = freshRide()
     const offer = makeOffers(nav, p, 0)[0]
