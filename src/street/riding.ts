@@ -10,7 +10,7 @@ import type { Position } from './stories'
 
 export type Ride = {
   impact: (kind: import('./impact').Hit, speed: number) => void
-  ambience: (cars: number, walkers: number) => void
+  ambience: (cars: number, walkers: number, footArea?: number) => void
   recovering?: boolean
   trafficStop?: boolean
   officerArrived: () => void
@@ -85,7 +85,10 @@ export function advance(
 // A small local spatial index serves both building collisions and camera probes.
 // Occupancy uses actual footprint rings, leaving through-streets and courtyards open.
 export function walls(rings: Point[][], landmark?: (x: number, z: number) => boolean) {
-  const cells = new Map<number, Point[][]>()
+  const cells = new Map<
+    number,
+    { ring: Point[]; west: number; east: number; north: number; south: number }[]
+  >()
   const key = (x: number, z: number) => Math.floor(x / 12) * 10000 + Math.floor(z / 12)
   for (const ring of rings) {
     if (ring.length < 3) continue
@@ -100,6 +103,7 @@ export function walls(rings: Point[][], landmark?: (x: number, z: number) => boo
       south = Math.max(south, z)
     }
     // A single river polygon may span kilometres. Index only the active district.
+    const entry = { ring, west, east, north, south }
     const limit = 26
     for (
       let i = Math.max(-limit, Math.floor(west / 12));
@@ -113,12 +117,16 @@ export function walls(rings: Point[][], landmark?: (x: number, z: number) => boo
       ) {
         const k = i * 10000 + j
         const list = cells.get(k)
-        if (list) list.push(ring)
-        else cells.set(k, [ring])
+        if (list) list.push(entry)
+        else cells.set(k, [entry])
       }
   }
   function solid(x: number, z: number) {
-    return !!cells.get(key(x, z))?.some((r) => inside([x, z], r))
+    return !!cells
+      .get(key(x, z))
+      ?.some(
+        (r) => x >= r.west && x <= r.east && z >= r.north && z <= r.south && inside([x, z], r.ring),
+      )
   }
   function blocked(x: number, z: number) {
     return (
@@ -137,7 +145,7 @@ export function walls(rings: Point[][], landmark?: (x: number, z: number) => boo
       if (blocked(x + d * dx, z + d * dz)) return Math.max(0.12, d - 0.56)
     return range
   }
-  return { blocked, cameraRange }
+  return { blocked, footBlocked: blocked, cameraRange }
 }
 
 // Retain the city’s mapped crossings while stopping the rider at the water’s
@@ -177,19 +185,21 @@ export function districtObstacles(features: Footprint[], paths: Street[], origin
   const stalls = walls(
     vendorSites(features.filter(reservesSpace), paths, origin).map((s) => s.ring),
   )
+  const obstacle = (x: number, z: number) =>
+    city.blocked(x, z) ||
+    ponds.blocked(x, z) ||
+    streams.some(([a, b]) => segmentDistance([x, z], a, b) < 6)
+  // Pedestrians do not use the rider's underpass exemptions. Clipping
+  // paths here avoids scanning every mapped alley at every sample.
+  const footBlocked = (x: number, z: number) => stalls.blocked(x, z) || obstacle(x, z)
   function blocked(x: number, z: number) {
     if (stalls.blocked(x, z)) return true
+    if (!obstacle(x, z)) return false
     const p: Point = [x, z]
-    if (
-      !city.blocked(x, z) &&
-      !ponds.blocked(x, z) &&
-      !streams.some(([a, b]) => segmentDistance(p, a, b) < 6)
-    )
-      return false
     // Road centre lines are authoritative at map seams and underpasses.
     if (paths.some((s) => s.segments.some(({ a, b }) => segmentDistance(p, a, b) < s.width * 0.5)))
       return false
     return !lanes.some(([a, b, radius]) => segmentDistance(p, a, b) < radius)
   }
-  return { blocked, cameraRange: city.cameraRange }
+  return { blocked, footBlocked, cameraRange: city.cameraRange }
 }

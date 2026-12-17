@@ -246,6 +246,11 @@ function Settings({ s }: { s: Session }) {
           onChange={(value) => s.engineLevel(value)}
         />
         <VolumeSlider
+          label="Street sounds"
+          value={s.sound.streetVolume}
+          onChange={(value) => s.streetLevel(value)}
+        />
+        <VolumeSlider
           label="Flute volume"
           value={s.sound.musicVolume}
           onChange={(value) => s.musicLevel(value)}

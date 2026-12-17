@@ -31,9 +31,10 @@ export function districtMaterial(noise: DataTexture) {
       )
     shader.fragmentShader =
       'uniform sampler2D grain; varying vec3 surface;\n' +
-      shader.fragmentShader.replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
+      shader.fragmentShader
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
       vec2 p=surface.xz+surface.y*vec2(.76,.59);
       float broad=texture2D(grain,p*.0034).r;
       float fine=texture2D(grain,p*.079).r;
@@ -43,7 +44,13 @@ export function districtMaterial(noise: DataTexture) {
       diffuseColor.rgb*=.685+.21*worn+.20*fine+.22*grit;
       diffuseColor.rgb+=vec3(.025,.021,.017)*(1.-worn)*diffuseColor.rgb;
     `,
-      )
+        )
+        .replace(
+          '#include <opaque_fragment>',
+          `#include <opaque_fragment>
+      if (vMapUv.y==0. && vMapUv.x>0. && vMapUv.x<.001) gl_FragColor.a=.08+.12*fine;
+    `,
+        )
   }
   return material
 }
@@ -55,14 +62,43 @@ export function streetComposite(target: WebGLRenderTarget) {
     uniforms: {
       picture: { value: target.texture },
       depthMap: { value: target.depthTexture },
+      up: { value: new Vector3() },
+      project: { value: new Vector2() },
       planes: { value: new Vector2() },
     },
     vertexShader: 'varying vec2 coord; void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}',
     fragmentShader: `varying vec2 coord;
     uniform sampler2D picture,depthMap;
-    uniform vec2 planes;
+    uniform vec2 planes,project;
+    uniform vec3 up;
     float linearZ(float depth){
       return planes.x*planes.y/(planes.y-depth*(planes.y-planes.x));
+    }
+    // The opaque city is already rendered. Trace short reflected rays in its
+    // depth buffer only for puddles. Off-screen rays fade into the sky.
+    vec3 wet(vec3 bed,float z,float noise){
+      vec3 ray=vec3((coord*2.-1.)/project,-1.);
+      float ripple=(noise-.14)*.13;
+      vec3 eye=normalize(ray);
+      vec3 bounce=reflect(eye,normalize(up+vec3(ripple,0.,-ripple)));
+      float incidence=clamp(-dot(eye,up),0.,1.);
+      vec3 reflection=vec3(.43,.58,.74);
+      if (incidence<.86) {
+        float travel=.35;
+        for(int i=0;i<13;i++){
+          vec3 p=ray*z+bounce*travel;
+          if(p.z>-.2)break;
+          vec2 point=.5-.5*project*p.xy/p.z;
+          if(any(lessThan(point,vec2(0.)))||any(greaterThan(point,vec2(1.))))break;
+          float sceneZ=linearZ(texture2D(depthMap,point).r);
+          if(sceneZ < -p.z && sceneZ > -p.z-travel*.42){
+            reflection=texture2D(picture,point).rgb;
+            break;
+          }
+          travel*=1.47;
+        }
+      }
+      return mix(bed*.77,reflection,.065+.52*pow(1.-incidence,2.1));
     }
     float dip(vec2 p,float z,float scale){
       float a=z-linearZ(texture2D(depthMap,coord+p).x);
@@ -73,9 +109,11 @@ export function streetComposite(target: WebGLRenderTarget) {
     void main(){
       float depth=texture2D(depthMap,coord).x;
       gl_FragDepth=depth;
-      vec3 light=texture2D(picture,coord).rgb;
+      vec4 pixel=texture2D(picture,coord);
+      vec3 light=pixel.rgb;
       if(depth<1. && linearZ(depth)<650.){
         float z=linearZ(depth);
+        if(pixel.a>.06 && pixel.a<.22 && z<100.) light=wet(light,z,pixel.a);
         vec2 sz=vec2(textureSize(depthMap,0));
         float radius=clamp(1.1*sz.y/z,2.,16.);
         vec2 delta=radius/sz;

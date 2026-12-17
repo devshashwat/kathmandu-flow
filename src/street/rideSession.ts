@@ -54,6 +54,7 @@ export class Session {
     this.profile.intro = !explore
     this.unlock()
     this.profile.pos = startPosition(id)
+    if (explore && id === 'durbar-square') this.profile.pos.yaw = -2.02
     this.origin = point(this.profile.pos)
     this.ride.position = this.profile.pos
     this.road = this.nav.nearestRoad(this.origin).name
@@ -157,6 +158,8 @@ export class Session {
     try {
       const volume = localStorage.getItem(key + '.engine')
       if (volume !== null) this.sound.setEngineVolume(Number(volume))
+      const street = localStorage.getItem(key + '.street')
+      if (street !== null) this.sound.setStreetVolume(Number(street))
       const music = localStorage.getItem(key + '.music')
       if (music !== null) this.sound.setMusicVolume(Number(music))
       const prior = restore(
@@ -185,7 +188,7 @@ export class Session {
         this.sync()
       },
       impact: (kind, speed) => this.crash(kind, speed),
-      ambience: (cars, people) => this.sound.ambient(cars, people),
+      ambience: (cars, people, footArea) => this.sound.ambient(cars, people, footArea),
       report: (pos, speed) => this.report(pos, speed),
     }
     this.sound.onChange = () => this.render()
@@ -304,6 +307,7 @@ export class Session {
       this.profile.scores = scores
       localStorage.setItem(key + '.scores', JSON.stringify({ ...freshRide(), scores }))
       localStorage.setItem(key + '.engine', String(this.sound.engineVolume))
+      localStorage.setItem(key + '.street', String(this.sound.streetVolume))
       localStorage.setItem(key + '.music', String(this.sound.musicVolume))
       localStorage.setItem(key + '.mute', this.profile.sound ? '0' : '1')
       this.saving = true
@@ -452,6 +456,11 @@ export class Session {
   }
   engineLevel(value: number) {
     this.sound.setEngineVolume(value)
+    this.save()
+    this.render()
+  }
+  streetLevel(value: number) {
+    this.sound.setStreetVolume(value)
     this.save()
     this.render()
   }

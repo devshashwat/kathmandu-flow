@@ -1,5 +1,7 @@
-// Procedural Web Audio. Keep one graph per game and unlock it on a trusted
+// Local field recordings and procedural Web Audio. Keep one graph per game and unlock it on a trusted
 // gesture. Some WebKit builds also interrupt a running context after app switches.
+type Track = 'music' | 'street' | 'square' | 'horn'
+type Playback = { source: AudioBufferSourceNode; level: GainNode; started: number }
 type MediaSession = { type: string }
 
 export type Dialogue = 'accept' | 'pickup' | 'delivery'
@@ -28,63 +30,97 @@ export class RideSound {
     this.engineVolume = Math.min(100, Math.max(0, percent))
     if (this.c) this.engine?.gain.setTargetAtTime(this.engineVolume / 100, this.c.currentTime, 0.04)
   }
-  private track?: AudioBuffer
-  private loadingMusic = false
-  private music?: { source: AudioBufferSourceNode; level: GainNode; started: number }
-  private musicOffset = 0
+  private buffers = new Map<Track, AudioBuffer>()
+  private pending = new Set<Track>()
+  private music?: Playback
+  private street?: Playback
+  private square?: Playback
+  private footArea = 0
+  private offsets = { street: 0, music: 0, square: 0 }
+  private traffic = 0
+  private lastHorn = -1
   musicVolume = 25
+  streetVolume = 38
   setMusicVolume(percent: number) {
     if (!Number.isFinite(percent)) return
     this.musicVolume = Math.min(100, Math.max(0, percent))
-    this.syncMusic()
+    this.syncLoops()
   }
-  private async loadMusic(c: AudioContext) {
-    this.loadingMusic = true
+  setStreetVolume(percent: number) {
+    if (!Number.isFinite(percent)) return
+    this.streetVolume = Math.min(100, Math.max(0, percent))
+    this.syncLoops()
+  }
+  private async loadTrack(c: AudioContext, name: Track) {
+    if (this.pending.has(name) || this.buffers.has(name)) return
+    this.pending.add(name)
     try {
-      const response = await fetch('./street/valley-flute.mp3')
+      const path =
+        name === 'music' ? './street/valley-flute.mp3' : './audio/kathmandu/' + name + '.mp3'
+      const response = await fetch(path)
       if (!response.ok || this.c !== c) return
-      const track = await c.decodeAudioData(await response.arrayBuffer())
+      const buffer = await c.decodeAudioData(await response.arrayBuffer())
       if (this.c !== c) return
-      this.track = track
-      this.syncMusic()
+      this.buffers.set(name, buffer)
+      if (name !== 'horn') this.syncLoop(name)
     } catch {
-      // A missing soundtrack must never block the ride or the other sounds.
+      // Never stall a ride on an optional recording. Retry on a later resume.
     } finally {
-      if (this.c === c) this.loadingMusic = false
+      if (this.c === c) this.pending.delete(name)
     }
   }
-  private syncMusic() {
+  private syncLoops() {
+    this.syncLoop('music')
+    this.syncLoop('street')
+    this.syncLoop('square')
+    if (this.c && this.running && !this.muted && !this.buffers.has('horn'))
+      void this.loadTrack(this.c, 'horn')
+  }
+  private syncLoop(name: 'music' | 'street' | 'square') {
     const c = this.c
     if (!c || !this.master) return
     const now = c.currentTime
-    if (!this.running || this.muted || !this.musicVolume) {
-      if (this.music) {
-        const { source, level, started } = this.music
-        this.musicOffset = (now - started) % source.buffer!.duration
+    const percent = name === 'music' ? this.musicVolume : this.streetVolume
+    const active = this[name]
+    if (!this.running || this.muted || !percent) {
+      if (active) {
+        const { source, level, started } = active
+        this.offsets[name] = (now - started) % source.buffer!.duration
         level.gain.setTargetAtTime(0, now, 0.025)
         source.stop(now + 0.15)
-        this.music = undefined
+        this[name] = undefined
       }
       return
     }
-    // Load on the first ride, never for a sound test or a disabled soundtrack.
-    if (!this.track) {
-      if (!this.loadingMusic) void this.loadMusic(c)
+    if (name === 'square' && !active && !this.footArea) return
+    const buffer = this.buffers.get(name)
+    if (!buffer) {
+      void this.loadTrack(c, name)
       return
     }
-    if (!this.music) {
+    if (!active) {
       const source = c.createBufferSource()
       const level = c.createGain()
       level.gain.value = 0
-      source.buffer = this.track
+      source.buffer = buffer
       source.loop = true
       source.connect(level).connect(this.master)
-      source.start(now, this.musicOffset)
-      this.music = { source, level, started: now - this.musicOffset }
+      source.start(now, this.offsets[name])
+      this[name] = { source, level, started: now - this.offsets[name] }
     }
-    // Lower the flute before the first word and let it return gradually.
-    const volume = (this.musicVolume / 100) * (this.speech ? 0.2 : 1)
-    this.music.level.gain.setTargetAtTime(volume, now, this.speech ? 0.035 : 0.25)
+    // Let the city fall away in a quiet galli. Duck both beds before dialogue.
+    const mix =
+      name === 'music'
+        ? 1
+        : name === 'square'
+          ? 0.52 * this.footArea
+          : (0.55 + this.traffic * 0.08) * (1 - 0.8 * this.footArea)
+    const volume = (percent / 100) * mix * (this.speech ? 0.2 : 1)
+    this[name]!.level.gain.setTargetAtTime(
+      volume,
+      now,
+      this.speech ? 0.035 : name === 'music' ? 0.25 : 0.54,
+    )
   }
   private loadVoices(c: AudioContext) {
     // Preload short, local replies while the street loads. Never block gameplay.
@@ -105,7 +141,7 @@ export class RideSound {
     if (this.speech) {
       this.speech.stop()
       this.speech = undefined
-      this.syncMusic()
+      this.syncLoops()
     }
   }
   private async speak(name: string, gain: number) {
@@ -128,14 +164,14 @@ export class RideSound {
     const source = c.createBufferSource(),
       level = c.createGain()
     this.speech = source
-    this.syncMusic()
+    this.syncLoops()
     source.buffer = clip
     level.gain.value = gain
     source.connect(level).connect(this.master)
     source.onended = () => {
       if (this.speech === source) {
         this.speech = undefined
-        this.syncMusic()
+        this.syncLoops()
       }
     }
     source.start(c.currentTime + 0.12)
@@ -194,7 +230,7 @@ export class RideSound {
         this.failed = false
         // The ride may already have started before its first input.
         this.update(this.lastSpeed, this.running, this.brake, this.throttle)
-        this.syncMusic()
+        this.syncLoops()
       }
       const c = this.c
       if (c.state !== 'running') {
@@ -298,7 +334,7 @@ export class RideSound {
     if (enabled !== this.running) {
       if (!enabled) this.stopSpeech()
       this.running = enabled
-      this.syncMusic()
+      this.syncLoops()
     }
     const speed = Math.min(Math.abs(kmh), 90)
     const previousBrake = this.brake
@@ -322,22 +358,45 @@ export class RideSound {
       this.tone(875, 425, 0.29, 0.058)
     }
   }
-  ambient(cars: number, people: number) {
+  ambient(cars: number, people: number, footArea = 0) {
     const t = this.c?.currentTime
-    if (t === undefined || !this.running || this.status !== 'running') return
-    if (cars && t > this.nextTraffic) {
-      this.tone(170, 75, 0.94, 0.075, 0, 'triangle', 0.45)
-      this.burst(720, 0.95, 0.26)
-      if (Math.random() < 0.38) this.horn(0.06)
-      this.nextTraffic = t + 2 + Math.random() * 4
+    if (t === undefined || !this.running || this.status !== 'running' || !this.streetVolume) return
+    const traffic = Math.min(4, cars)
+    if (traffic !== this.traffic || footArea !== this.footArea) {
+      const changed = footArea !== this.footArea
+      this.footArea = footArea
+      this.traffic = traffic
+      if (this.street) this.syncLoop('street')
+      if (changed) this.syncLoop('square')
+    }
+    // A low passing tire sound follows nearby vehicles. No random honking.
+    const mix = this.streetVolume / 100
+    if (cars && t > this.nextTraffic && !this.speech) {
+      this.burst(580, 1.06, 0.24 * mix)
+      this.nextTraffic = t + 3 + Math.random() * 5
     }
     if (people && t > this.nextFootsteps && !this.speech) {
-      for (let i = 0; i < 4; i++) this.burst(470 + i * 65, 0.14, 0.14, i * 0.35)
+      for (let i = 0; i < 4; i++) this.burst(470 + i * 65, 0.14, 0.18 * mix, i * 0.35)
       this.nextFootsteps = t + 12 + Math.random() * 10
     }
   }
-  horn(level = 0.225) {
-    for (const hz of [380, 483]) this.tone(hz, hz * 0.98, 0.32, level, 0, 'triangle', 0.8)
+  horn() {
+    const c = this.c
+    if (!c || !this.master || this.muted || !this.running || c.currentTime - this.lastHorn < 0.32)
+      return
+    this.lastHorn = c.currentTime
+    const clip = this.buffers.get('horn')
+    if (clip) {
+      const source = c.createBufferSource()
+      source.buffer = clip
+      const level = c.createGain()
+      level.gain.value = this.speech ? 0.25 : 0.62
+      source.connect(level).connect(this.master)
+      source.start()
+    } else {
+      // Immediate feedback even before the short local recording decodes.
+      for (const hz of [380, 483]) this.tone(hz, hz * 0.98, 0.27, 0.12, 0, 'triangle', 0.8)
+    }
   }
   crash(hard: boolean) {
     this.burst(640, 0.33, hard ? 0.85 : 0.32)
@@ -369,7 +428,7 @@ export class RideSound {
   mute(on: boolean) {
     if (on) this.stopSpeech()
     this.muted = on
-    this.syncMusic()
+    this.syncLoops()
     if (this.c && this.master) {
       this.playback(!on)
       this.master.gain.setTargetAtTime(on ? 0 : 1, this.c.currentTime, 0.01)
@@ -391,9 +450,13 @@ export class RideSound {
     this.noise = undefined
     this.engine = undefined
     this.music = undefined
-    this.track = undefined
-    this.musicOffset = 0
-    this.loadingMusic = false
+    this.street = this.square = undefined
+    this.footArea = 0
+    this.buffers.clear()
+    this.pending.clear()
+    this.offsets = { music: 0, street: 0, square: 0 }
+    this.traffic = 0
+    this.lastHorn = -1
     this.clips.clear()
     this.spokenToPolice = false
     this.failed = false

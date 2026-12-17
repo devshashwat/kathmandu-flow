@@ -1,3 +1,5 @@
+import { roadWear, curvedEdges } from './roadWear'
+import { isThamelLane, thamel } from './thamel'
 import { roadFurniture } from './roadFurniture'
 import { reservesSpace, streetFurniture } from './streetFurniture'
 import { isDetail } from './detailData'
@@ -29,12 +31,18 @@ export function streets(roads: readonly Road[], origin: Point) {
         return { a, b, start, end: length, angle }
       })
       const shared = road.highway === 'residential' || road.highway === 'living_street'
-      const laneCount = shared ? 1 : Math.max(road.direction === 'two-way' ? 2 : 1, road.lanes)
-      const width = shared
-        ? road.highway === 'living_street'
-          ? 3
-          : 3.6
-        : Math.max(5, laneCount * 3.8) + (road.name === 'Durbar Marg' ? 2 : 0)
+      const galli = isThamelLane(road)
+      const laneCount =
+        shared || galli ? 1 : Math.max(road.direction === 'two-way' ? 2 : 1, road.lanes)
+      const width = galli
+        ? 4.25
+        : road.osmWayId === 133051041
+          ? 5.4
+          : shared
+            ? road.highway === 'living_street'
+              ? 3
+              : 3.6
+            : Math.max(5, laneCount * 3.8) + (road.name === 'Durbar Marg' ? 2 : 0)
       const at = (d: number, offset = 0) => {
         const { a, start, angle } =
           segments.find((s) => s.end >= d) ?? segments[segments.length - 1]
@@ -75,9 +83,11 @@ function streetDetail(
   plants: ReturnType<typeof planting>,
 ) {
   const { segments, width: w, length, road, laneCount, at } = path
+  roadWear(b, path)
   // A shared galli has continuous paving and edge drains instead of traffic
   // paint, zebra crossings and the raised sidewalks of a main road.
   if (road.highway === 'residential' || road.highway === 'living_street') {
+    curvedEdges(b, path, true, () => false)
     const brick = road.highway === 'living_street'
     for (const { a, b: end } of segments) {
       sections(a, end, 6, (p, q) => {
@@ -88,6 +98,7 @@ function streetDetail(
     }
     return
   }
+  const thamelLane = w < 5
   const durbar = road.name === 'Durbar Marg'
   const random = rng([...road.id].reduce((sum, s) => Math.imul(sum, 31) + s.charCodeAt(0), 3))
   const step = (d: number, o: number): Point => {
@@ -99,9 +110,10 @@ function streetDetail(
       (s) =>
         s !== path && s.segments.some(({ a, b }) => segmentDistance(pt, a, b) < s.width / 2 + 1.35),
     )
+  curvedEdges(b, path, thamelLane, junction)
   const paint = '#e7dfc7'
   const wear = rng(Math.round(length * 100))
-  // Inset drains along the gutter, and occasional resurfaced asphalt.
+  // Inset drains along the gutter.
   for (let d = 15; d < length - 10; d += 24) {
     const side = wear() < 0.5 ? -1 : 1
     const edge = side * (w / 2 - 0.16)
@@ -112,9 +124,6 @@ function streetDetail(
       const center = d + i * 0.093
       b.strip(step(center - 0.019, edge), step(center + 0.019, edge), 0.28, 0.124, '#66665f')
     }
-    const track = side * (w / 2 - 0.95)
-    if (wear() > 0.5)
-      b.strip(step(d + 1, track), step(d + 2 + wear() * 2, track), 0.84, 0.101, '#504f4e')
   }
   for (const { a, b: end, angle } of segments) {
     sections(a, end, 6, (p, q, l) => {
@@ -133,7 +142,13 @@ function streetDetail(
           sz = z + Math.cos(angle) * g
         if (junction([sx, sz])) continue
         b.strip(p, q, 0.31, 0.104, '#787368', side * (w / 2 - 0.155))
-        b.strip(p, q, 0.1, 0.12, '#d7b864', side * (w / 2 - 0.37))
+        b.strip(p, q, thamelLane ? 0.065 : 0.1, 0.12, '#d7b864', side * (w / 2 - 0.37))
+        if (thamelLane) {
+          // Shop entrances open directly onto a low stone verge.
+          pavers(b, p, q, 1.45, 0.113, paving.stone, side * (w / 2 + 0.72))
+          b.strip(p, q, 0.098, 0.13, '#4e4942', side * (w / 2 - 0.035))
+          continue
+        }
         if (Math.hypot(x, z) < 185) {
           pavers(
             b,
@@ -170,7 +185,7 @@ function streetDetail(
     })
     if (Math.hypot(...a) < 460) b.drum(a[0], 0.04, a[1], w / 2, w / 2, 0.04, '#585758', 10)
   }
-  for (let i = 1; i < laneCount; i++) {
+  for (let i = 1; w >= 6 && i < laneCount; i++) {
     const offset = (i * w) / laneCount - w / 2
     for (let d = 10; d < length - 11; d += 5) {
       const pt = step(d, offset)
@@ -356,6 +371,7 @@ export function districtModel(
     }
   }
   buildings(b, features, origin, paths)
+  thamel(b, features, paths, origin)
   landmarks(b, origin)
   return applyFacadeUV(b, b.geometry())
 }

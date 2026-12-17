@@ -1,10 +1,12 @@
 import { useState } from 'react'
-import { starts, type StartId } from './deliverySites'
+import { starts, exploreStarts, type StartId } from './deliverySites'
 import type { Session } from './rideSession'
 import { I } from './RideIcon'
 import './start.css'
 
 const monuments = {
+  galli:
+    'M3 36V6H12V36M28 36V9H37V36M3 16H12M28 19H37M6 36V27H10V36M31 36V27H35V36M12 8Q20 16 28 10M12 15Q21 23 28 17M15 10V14L18 12M20 12L21 16L24 12M3 36H37',
   avenue:
     'M2 35H38M5 35V20H15V35M25 35V20H35V35M3 20L10 15L15 18M37 20L30 15L25 18M15 35V13H25V35M12 13L20 6L28 13ZM20 6V2M18 35V26Q20 22 22 26V35M8 24H12M28 24H32M8 28H12M28 28H32M18 17H22V21H18Z',
   pagoda:
@@ -84,7 +86,7 @@ export function StartRide({
           </div>
           <h2>{explore ? 'Where do you want to explore?' : 'Where do you want to start?'}</h2>
           <div className="spawn-options">
-            {starts.map(([id, name, art]) => (
+            {(explore ? exploreStarts : starts).map(([id, name, art]) => (
               <button key={id} onClick={() => begin(id, explore)}>
                 <svg
                   viewBox="0 0 40 40"

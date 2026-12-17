@@ -49,6 +49,7 @@ test('a tap starts audible engine audio, resumes after interruption and respects
     const w = window as AudioPage
     const button = document.querySelector('button')!
     const sound = (w.sound = new w.RideSound())
+    sound.setStreetVolume(0)
     sound.setMusicVolume(0)
     sound.onChange = () => {
       button.dataset.state = sound.status
@@ -101,21 +102,19 @@ test('only explicit interactions play the local Nepali clips, with no bird or cr
   )
   await page.goto('./audio-test')
   await page.addScriptTag({ content: `window.RideSound = ${RideSound.toString()}` })
-  type DialoguePage = AudioPage & { decoded: number; voices: number; notes: number }
+  type DialoguePage = AudioPage & { voices: number; notes: number }
   await page.evaluate(() => {
     const w = window as DialoguePage
-    w.decoded = w.voices = w.notes = 0
-    const clips = new WeakSet<AudioBuffer>()
-    const decode = AudioContext.prototype.decodeAudioData
-    AudioContext.prototype.decodeAudioData = async function (...args) {
-      const clip = await decode.apply(this, args)
-      clips.add(clip)
-      w.decoded++
-      return clip
-    }
+    w.voices = w.notes = 0
     const play = AudioBufferSourceNode.prototype.start
     AudioBufferSourceNode.prototype.start = function (...args) {
-      if (this.buffer && clips.has(this.buffer)) w.voices++
+      if (
+        this.buffer &&
+        !this.loop &&
+        this.buffer !== w.sound['buffers'].get('horn') &&
+        this.buffer !== w.sound['noise']
+      )
+        w.voices++
       play.apply(this, args)
     }
     const note = OscillatorNode.prototype.start
@@ -124,12 +123,20 @@ test('only explicit interactions play the local Nepali clips, with no bird or cr
       note.apply(this, args)
     }
     const sound = (w.sound = new w.RideSound())
+    sound.setStreetVolume(0)
     sound.setMusicVolume(0)
     sound.update(0, true)
     document.querySelector('button')!.onclick = () => sound.start()
   })
   await page.getByRole('button').tap()
-  await expect.poll(() => page.evaluate(() => (window as DialoguePage).decoded)).toBe(13)
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const sounds = (window as DialoguePage).sound
+        return (await Promise.all(sounds['clips'].values())).filter(Boolean).length
+      }),
+    )
+    .toBe(13)
   expect(
     await page.evaluate(async () => {
       const w = window as DialoguePage
@@ -185,6 +192,7 @@ test('the flute follows ride playback, ducks for dialogue and resumes in place',
       play.apply(this, args)
     }
     w.sound = new w.RideSound()
+    w.sound.setStreetVolume(0)
     w.sound.setEngineVolume(0)
     document.querySelector('button')!.onclick = () => w.sound.start()
   })
@@ -222,4 +230,52 @@ test('the flute follows ride playback, ducks for dialogue and resumes in place',
   expect(await gain()).toBeUndefined()
   expect(downloads).toBe(1)
   await page.evaluate(() => (window as MusicPage).sound.close())
+})
+
+test('field recordings follow the street, duck for speech and leave the rider horn independent', async ({
+  page,
+}) => {
+  await page.route('**/audio-test', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<button>Start</button>' }),
+  )
+  await page.goto('./audio-test')
+  await page.addScriptTag({ content: `window.RideSound = ${RideSound.toString()}` })
+  const rms = await installMeter(page)
+  type RecordingPage = AudioPage & { honks: number }
+  await page.evaluate(() => {
+    const w = window as RecordingPage
+    w.honks = 0
+    const play = AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      if (this.buffer && this.buffer === w.sound['buffers'].get('horn')) w.honks++
+      play.apply(this, args)
+    }
+    const sound = (w.sound = new w.RideSound())
+    sound.setMusicVolume(0)
+    sound.setEngineVolume(0)
+    sound.update(0, true)
+    document.querySelector('button')!.onclick = () => sound.start()
+  })
+  await page.getByRole('button').tap()
+  const gain = (name: 'street' | 'square') =>
+    page.evaluate((key) => (window as AudioPage).sound[key]?.level.gain.value ?? 0, name)
+  await expect.poll(rms, { timeout: 12000 }).toBeGreaterThan(0.001)
+  await expect.poll(() => gain('street')).toBeGreaterThan(0.15)
+  expect(await gain('square')).toBe(0)
+  await page.evaluate(() => (window as AudioPage).sound.ambient(0, 0, 1))
+  await expect.poll(() => gain('square'), { timeout: 12000 }).toBeGreaterThan(0.16)
+  await expect.poll(() => gain('street')).toBeLessThan(0.065)
+  await page.evaluate(() => (window as AudioPage).sound.dialogue('pickup'))
+  await expect.poll(() => gain('square'), { intervals: [35] }).toBeLessThan(0.055)
+  await expect.poll(() => gain('square')).toBeGreaterThan(0.15)
+  await page.evaluate(() => (window as AudioPage).sound.update(0, false))
+  await expect.poll(rms).toBeLessThan(0.0001)
+  await page.evaluate(() => (window as AudioPage).sound.update(0, true))
+  await expect.poll(rms).toBeGreaterThan(0.001)
+  await page.evaluate(() => (window as AudioPage).sound.setStreetVolume(0))
+  await expect.poll(rms).toBeLessThan(0.0001)
+  await page.evaluate(() => (window as AudioPage).sound.horn())
+  await expect.poll(rms, { intervals: [25] }).toBeGreaterThan(0.01)
+  expect(await page.evaluate(() => (window as RecordingPage).honks)).toBe(1)
+  await page.evaluate(() => (window as AudioPage).sound.close())
 })

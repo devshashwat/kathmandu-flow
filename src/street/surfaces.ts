@@ -1,3 +1,4 @@
+import { wornLane } from './roadWear'
 import { facadeUV, paving } from './facades'
 import { ShapeUtils, Vector2 } from 'three'
 import { Batch, rng, type Point } from './geometry'
@@ -163,8 +164,11 @@ export function surfaces(b: Batch, features: Footprint[], pond: Point) {
           // The OSM extract has incomplete surface tags, so these are estimates.
           const dx = x - pond[0],
             dz = z - pond[1]
+          const thamel = Math.hypot((dx + 710) * 1.4, dz + 805) < 465
           const core =
-            Math.hypot((dx + 610) * 0.95, dz - 250) < 525 || Math.hypot(dx - 1000, dz - 3840) < 520
+            thamel ||
+            Math.hypot((dx + 610) * 0.95, dz - 250) < 525 ||
+            Math.hypot(dx - 1000, dz - 3840) < 520
           const brick = core && (lane || Math.sin((dx + dz) * 0.005) > 0.1)
           const tiled = lane || core
           if (tiled && near) {
@@ -177,6 +181,10 @@ export function surfaces(b: Batch, features: Footprint[], pond: Point) {
               brick ? paving.brick : core ? paving.stone : paving.block,
             )
           } else b.strip(a, c, width, 0.014, brick ? '#b37d65' : lane ? '#b09f87' : '#847e74')
+          if (Math.hypot(x, z) < 85) {
+            const seed = Math.imul(Math.round(dx * 10), 4517) + Math.round(dz * 10)
+            wornLane(b, a, c, length, angle, width, tiled ? (lane ? 0.026 : 0.018) : 0.014, seed)
+          }
           if (Math.hypot(x, z) < 165 && length > 1) {
             for (const s of [-1, 1]) {
               const edge = s * (width / 2 - 0.14)

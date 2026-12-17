@@ -1,3 +1,4 @@
+import { clearThamelLanes } from './thamel'
 import { fitBoundaries } from './streetFurniture'
 import { trafficStop } from './trafficStop'
 import { entrances } from './deliverySites'
@@ -38,7 +39,7 @@ import type { Road } from '../data'
 import type { EdgeAssignment } from '../core/types'
 import { roadCenter } from '../map/city'
 import { segmentDistance } from '../map/model'
-import { district } from './district'
+import { district, type Footprint } from './district'
 import { districtModel, streets } from './landscape'
 import { closure, movingScene } from './motion'
 import type { Point } from './geometry'
@@ -197,6 +198,10 @@ export function createView(
     barrier: Mesh | undefined,
     animation: ReturnType<typeof movingScene> | undefined
   let paths: ReturnType<typeof streets> = []
+  let districtFeatures: Footprint[] = []
+  let audioX = Infinity,
+    audioZ = Infinity,
+    footArea = 0
   let state: TrafficState = { edges: [], paused: true }
   let focused: Road | undefined,
     serial = 0,
@@ -559,6 +564,9 @@ export function createView(
       renderer.clear()
       valley.render(renderer, camera)
       renderer.render(city, camera)
+      screen.material.uniforms.up.value.set(0, 1, 0).transformDirection(camera.matrixWorldInverse)
+      const projection = camera.projectionMatrix.elements
+      screen.material.uniforms.project.value.set(projection[0], projection[5])
       renderer.setRenderTarget(null)
       const pos = subject()
       pin.style.left = (1 + pos.x) * 50 + '%'
@@ -599,7 +607,21 @@ export function createView(
       ride ? [eye.position.x, eye.position.z] : undefined,
       dt,
     )
-    if (ride && ambient && !paused) ride.ambience(ambient.nearbyCars, ambient.nearbyPeople)
+    if (ride && ambient && !paused) {
+      // Fade between field recordings across the first block off a main road.
+      if (Math.hypot(x - audioX, z - audioZ) > 3) {
+        audioX = x
+        audioZ = z
+        let curb = 25
+        for (const street of paths) {
+          if (street.width < 5) continue
+          for (const { a, b } of street.segments)
+            curb = Math.min(curb, segmentDistance([x, z], a, b) - street.width / 2)
+        }
+        footArea = Math.max(0, (curb - 3) / 22)
+      }
+      ride.ambience(ambient.nearbyCars, ambient.nearbyPeople, footArea)
+    }
     renderer.clear()
     renderer.render(composite, camera)
     renderer.render(moving, camera)
@@ -624,7 +646,16 @@ export function createView(
   function traffic(next: TrafficState, force = false) {
     if (force || state.edges !== next.edges || state.closed !== next.closed) {
       removeMotion()
-      animation = movingScene(paths, next.edges, next.closed, ground, origin, !!ride)
+      animation = movingScene(
+        paths,
+        next.edges,
+        next.closed,
+        ground,
+        origin,
+        !!ride,
+        districtFeatures,
+        ride ? colliders.footBlocked : undefined,
+      )
       moving.add(animation.group)
       const blocked = paths.find((p) => p.road.id === next.closed)
       if (blocked) {
@@ -649,6 +680,7 @@ export function createView(
     if (disposed || token !== serial) return
     const field = relief(next, elevationAt)
     const nextPaths = streets(roads, next)
+    clearThamelLanes(data.features, nextPaths)
     const landAt = cover(next)
     data.features.push(
       ...fitBoundaries(data.details, data.features, nextPaths, next, ride ? entrances : []),
@@ -687,6 +719,8 @@ export function createView(
     }
     focused = road
     paths = nextPaths
+    districtFeatures = data.features
+    audioX = Infinity
     if (ride) colliders = districtObstacles(data.features, paths, origin)
     else if (game)
       blocks = data.features

@@ -29,14 +29,33 @@ function nearest([x, z]: Point, paths: Street[], reach: number) {
   return anchor
 }
 
-function zebra(b: Batch, path: Street, along: number, painted: Point[], spacing: number) {
-  const { x, z, angle } = path.at(along)
-  if (
-    Math.hypot(x, z) > 345 ||
-    painted.some(([u, v]) => (x - u) ** 2 + (z - v) ** 2 < spacing * spacing)
-  )
-    return
-  painted.push([x, z])
+// Both paint and pedestrian paths use the same deduplicated centre line.
+// Reject unsafe walking routes separately, without erasing mapped paint.
+export function crosswalks(features: Footprint[], paths: Street[]) {
+  const painted: { path: Street; along: number; x: number; z: number; angle: number }[] = []
+  function add(path: Street, along: number, spacing: number) {
+    const { x, z, angle } = path.at(along)
+    if (
+      Math.hypot(x, z) > 345 ||
+      painted.some(({ x: u, z: v }) => (x - u) ** 2 + (z - v) ** 2 < spacing * spacing)
+    )
+      return
+    painted.push({ path, along, x, z, angle })
+  }
+  for (const { kind, ring } of features) {
+    if (kind !== 'crossing' || !ring[0] || Math.hypot(...ring[0]) > 275) continue
+    const mark = nearest(ring[0], paths, 1.2)
+    if (mark) add(mark.path, mark.along, 5.4)
+  }
+  // Keep the estimated paint only where no mapped crossing is nearby.
+  for (const path of paths) {
+    if (path.width < 5 || path.length <= 35) continue
+    for (const along of [7.17, path.length - 6.83]) add(path, along, 12)
+  }
+  return painted
+}
+
+function zebra(b: Batch, { path, x, z, angle }: ReturnType<typeof crosswalks>[number]) {
   const dx = Math.cos(angle) * 1.19,
     dz = Math.sin(angle) * 1.19
   const count = Math.max(4, Math.floor((path.width - 0.7) / 0.86))
@@ -141,24 +160,18 @@ export function roadFurniture(
   plants: ReturnType<typeof planting>,
 ) {
   const claimed = new Set<string>()
-  const painted: Point[] = [],
-    posts: Point[] = []
+  const posts: Point[] = []
   for (const { kind, ring } of features) {
-    if (kind !== 'signal' && kind !== 'crossing' && kind !== 'busStop' && kind !== 'bikeParking')
-      continue
+    if (kind !== 'signal' && kind !== 'busStop' && kind !== 'bikeParking') continue
     if (!ring[0] || Math.hypot(...ring[0]) > 275) continue
     // A second identical node must not get nudged to another free position.
     const key = kind + ':' + ring[0].join(',')
     if (claimed.has(key)) continue
     claimed.add(key)
     const parking = kind === 'bikeParking'
-    const nearestRoad = nearest(ring[0], paths, parking ? 15 : kind === 'crossing' ? 1.2 : 7)
+    const nearestRoad = nearest(ring[0], paths, parking ? 15 : 7)
     if (!nearestRoad) continue
     const { path, along, offset } = nearestRoad
-    if (kind === 'crossing') {
-      zebra(b, path, along, painted, 5.4)
-      continue
-    }
     const light = kind === 'signal'
     const side = (light && path.road.direction === 'one-way') || offset <= 0.1 ? -1 : 1
     const setback = light
@@ -212,10 +225,5 @@ export function roadFurniture(
       break
     }
   }
-  // Retain the game's estimated crossing paint only where no mapped
-  // crossing is nearby. Unmarked shared lanes remain unpainted.
-  for (const path of paths) {
-    if (path.width < 5 || path.length <= 35) continue
-    for (const along of [7.17, path.length - 6.83]) zebra(b, path, along, painted, 12)
-  }
+  for (const mark of crosswalks(features, paths)) zebra(b, mark)
 }

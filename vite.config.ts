@@ -19,6 +19,7 @@ export default defineConfig({
           'docs/MAP_DETAILS.md',
           'docs/TERRAIN.md',
           'docs/VOICE_CREDITS.md',
+          'docs/STREET_AUDIO.md',
           'docs/LANDMARKS.md',
         ]) {
           this.emitFile({

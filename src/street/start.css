@@ -123,6 +123,11 @@
   font-size: clamp(16px, 1.3vw, 21px);
   font-weight: 660;
 }
+.spawn-options button:nth-child(7):last-child {
+  grid-column: 1 / -1;
+  min-height: 54px;
+  flex-direction: row;
+}
 .spawn-options svg {
   width: clamp(30px, 2.65vw, 46px);
   color: #ffd059;

@@ -5,6 +5,14 @@ import { rng, type Batch } from './geometry'
 // cell at (0,0), keeping the whole district in a single draw.
 const vertexUVs = new WeakMap<Batch, number[]>()
 const uv = new WeakMap<Batch, number[]>()
+// The first few texels are the untextured white corner of the atlas. One
+// reserved UV marks shallow water through batching without an extra buffer.
+export function wetUV(b: Batch, count: number) {
+  let entries = vertexUVs.get(b)
+  if (!entries) vertexUVs.set(b, (entries = []))
+  const end = b.positions.length / 3
+  for (let i = end - count; i < end; i++) entries.push(i, 32, 0)
+}
 export function facadeUV(b: Batch, tile: number, reverse = false) {
   let entries = uv.get(b)
   if (!entries) uv.set(b, (entries = []))

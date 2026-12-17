@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Pedestrians stay on footpaths, shared gallis and plazas, and wait at zebra crossings for approaching traffic. Vehicles yield at occupied crossings.
+- Added recorded Kathmandu Valley traffic, footsteps and a Basantapur horn, plus an independent street volume slider. Removed automatic horn bursts from background traffic.
+- Updated taxis, vans, buses, tempos and bikes. Added curved curbs, repairs, surface cracks, utility covers and puddles with reflections.
+- Added Thamel as an Explore start, detailed the shop-lined lanes, and improved the Basantapur courts, temples and stupa details.
+
 - Added a rooftop zoom level to the riding camera. Press C or select Center view to return to the bike.
 - Added building outlines, gardens, smaller lanes and shaded terrain to the map. Extended the distant skyline across Kathmandu and central Patan.
 - Added a layer of 1,777 mapped street features, including compound walls, gates, steps, bus stops, crossings and water points. Updated balconies, shopfronts, roof terraces, foliage and hillside foundations.

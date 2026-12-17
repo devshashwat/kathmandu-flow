@@ -1,3 +1,4 @@
+import { gaddiBaithak, shivaParvati, talejuBell } from './basantapur'
 import { pavers } from './surfaces'
 import { paving } from './facades'
 import sights from './sights.json'
@@ -90,6 +91,86 @@ function prayerFlags(
   }
 }
 
+// Recessed bronze wheel bays face the kora. The five wheels and their shafts
+// follow the Boudha shrine photograph in Prayer_wheels_Boudnath,_1974.JPG.
+// Use only the exposed half of each barrel, shaded inside its dark niche.
+function wheelBays(b: Batch, x: number, z: number, large: boolean) {
+  const count = large ? 16 : 20
+  const radius = large ? 45.55 : 13.88
+  for (let i = 0; i < count; i++) {
+    // Leave the cardinal shrines and stairs open.
+    if (!large && i % 5 === 0) continue
+    const angle = (i * tau) / count + (large ? Math.PI / count - 0.13 : 0)
+    const p = frame(x, z, angle)
+    const base = large ? white : '#34424a'
+    const lip = large ? '#d3b993' : '#202d37'
+    const box = (h: number, d: number, w: number, height: number, depth: number, c: string) =>
+      b.box(...p(0, h, radius + d), w, height, depth, c, angle)
+    box(0.76, 0, 3.25, 1.69, 0.56, base)
+    box(0.54, 0.29, 3.27, 0.12, 0.29, lip)
+    box(1.56, 0.04, 3.42, 0.14, 0.88, lip)
+    const face = (u: number, h: number, depth: number) => p(u, h, radius + depth)
+    b.quad(
+      face(-1.5, 0.6, 0.29),
+      face(1.5, 0.6, 0.29),
+      face(1.5, 1.49, 0.29),
+      face(-1.5, 1.49, 0.29),
+      '#2d1e19',
+    )
+    for (let j = -2; j <= 2; j++) {
+      const u = j * 0.56
+      const band = (
+        l: number,
+        r: number,
+        h: number,
+        top: number,
+        a: number,
+        d: number,
+        c: string,
+      ) => b.quad(face(u + l, h, a), face(u + r, h, d), face(u + r, top, d), face(u + l, top, a), c)
+      band(-0.022, 0.022, 0.6, 1.49, 0.315, 0.315, brass)
+      band(-0.18, -0.1, 0.77, 1.32, 0.32, 0.45, '#8a542f')
+      band(-0.1, 0.1, 0.77, 1.32, 0.45, 0.45, '#bf8650')
+      band(0.1, 0.18, 0.77, 1.32, 0.45, 0.32, '#764329')
+      for (const y of [0.77, 1.03, 1.29]) band(-0.18, 0.18, y, y + 0.033, 0.455, 0.455, '#e4b873')
+    }
+  }
+}
+
+// Saffron lotus scallops painted on the lower dome. Interpolate along the
+// actual facets so a narrow painted stroke follows the whitewashed surface.
+function lotusPaint(
+  b: Batch,
+  x: number,
+  z: number,
+  spring: number,
+  radius: number,
+  height: number,
+  sides: number,
+  segments: number,
+) {
+  function point(i: number, rise: number): XYZ {
+    const angle = Math.PI / 4 + (i * tau) / sides
+    const step = 1.38 / segments
+    const band = Math.floor(Math.asin(rise / height) / step) * step
+    const f = (rise / height - Math.sin(band)) / (Math.sin(band + step) - Math.sin(band))
+    const r = radius * ((1 - f) * Math.cos(band) + f * Math.cos(band + step)) + 0.044
+    return [x + Math.cos(angle) * r, spring + rise, z + Math.sin(angle) * r]
+  }
+  for (let i = 0; i < sides; i++) {
+    const arc = (j: number) => 0.24 + 2.3 * Math.sin((Math.PI * (j % 6)) / 6)
+    const low = arc(i),
+      high = arc(i + 1)
+    b.quad(
+      point(i, low),
+      point(i + 1, high),
+      point(i + 1, high + 0.39),
+      point(i, low + 0.39),
+      '#d9a755',
+    )
+  }
+}
+
 function stupa(large: boolean): Model {
   return (b, x, z, close) => {
     const sides = close ? 36 : 18
@@ -135,6 +216,8 @@ function stupa(large: boolean): Model {
       )
     }
     if (close) {
+      wheelBays(b, x, z, large)
+      lotusPaint(b, x, z, spring, radius, h, sides, segments)
       // Four small gilded shrines face the cardinal approaches.
       for (let i = 0; i < 4; i++) {
         const yaw = (i * tau) / 4
@@ -170,7 +253,7 @@ function stupa(large: boolean): Model {
         dy = rise / rings
       const level = start + i * dy,
         n = large ? 4 : 14
-      drum(level, a + 0.16, a + 0.13, 0.14, brass, n)
+      drum(level, a + 0.16, a + 0.13, 0.14, large ? brass : '#41382d', n)
       drum(level + 0.14, a, t, dy - 0.14, gold, n)
     }
     const top = start + rise
@@ -230,6 +313,30 @@ function pagoda(
       for (let side = 0; side < 4; side++) {
         const yaw = angle + (side * tau) / 4,
           p = frame(x, z, yaw)
+        // The pale stone stringers on Maju Dega frame a narrow stone stair.
+        const maju = steps === 9
+        if (maju)
+          for (const sign of [-1, 1]) {
+            const u = sign * width * 0.102
+            const outer = w / 2 + run
+            const inner = outer - run * steps
+            const high = base + 0.56
+            b.quad(
+              p(u - 0.18, 0.56, outer),
+              p(u + 0.18, 0.56, outer),
+              p(u + 0.18, high, inner),
+              p(u - 0.18, high, inner),
+              '#eadfcf',
+            )
+            for (const v of [u - 0.18, u + 0.18])
+              b.quad(
+                p(v, 0.56, outer),
+                p(v, high, inner),
+                p(v, base - 0.38, inner),
+                p(v, -0.38, outer),
+                '#c1bbae',
+              )
+          }
         for (let i = 0; i < steps * 3; i++) {
           const [u, , v] = p(0, 0, w / 2 + run * (0.84 - i / 3))
           b.box(
@@ -239,7 +346,7 @@ function pagoda(
             width * 0.21,
             rise / 3 + 0.02,
             run * 0.36,
-            '#c7825d',
+            maju ? '#998674' : '#c7825d',
             yaw,
           )
         }
@@ -811,6 +918,10 @@ const sites: Site[] = [
   { center: [85.2902097, 27.7150452], radius: 3.8, model: pagoda(0.224, 7, 2, 2, 2, true) }, // Hariti
   { center: [85.3486653, 27.7104646], radius: 10.8, model: pagoda(0.65, 19.3, 2, 4.3, 3, true) }, // Pashupatinath
   { center: [85.3121692, 27.700545], radius: 10, model: dharahara },
+  { center: [85.3067571, 27.7040431], radius: 6, model: gaddiBaithak },
+  { center: [85.3064918, 27.7044128], radius: 7.82, model: shivaParvati },
+  { center: [85.3066961, 27.7045708], radius: 3.9, model: talejuBell },
+  { center: [85.3063467, 27.7041616], radius: 3.9, model: shikhara },
   { center: [85.3061733, 27.7042636], radius: 11, model: pagoda(0.293, 13.5, 3, 22.2, 9) }, // Maju Dega
   { center: [85.3057787, 27.7039337], radius: 10.7, model: pagoda(0.201, 21.4, 3, 2.7, 2) }, // Kasthamandap
   { center: [85.3079574, 27.7049025], radius: 22, model: pagoda(0.22, 22, 3, 45.2, 12) }, // Taleju
@@ -864,20 +975,20 @@ export function landmarks(b: Batch, origin: Point) {
   }
   const [u, v] = local([85.30643, 27.70423], origin)
   if (Math.hypot(u, v) < 280) {
-    const p = frame(u, v, 0.21)
-    const colors = ['#a2583b', '#af6041', '#b4664a', '#b87055', '#9e5036']
-    for (let i = -36; i < 25; i++)
-      for (let j = -35; j < 31; j++) {
-        const a = i * 1.3 + (j % 2) * 0.65,
-          c = j * 1.35
-        b.quad(
-          p(a, 0.065, c),
-          p(a, 0.065, c + 1.35),
-          p(a + 1.3, 0.065, c + 1.35),
-          p(a + 1.3, 0.065, c),
-          colors[Math.abs(i * 23 + j * 17 + i * j) % 5],
-        )
-      }
+    // Brick courts with stone borders. Align the east passage with the
+    // long facade of Gaddi Baithak and leave the shared lanes above it.
+    function court(x: number, z: number, a: number, length: number, width: number, h: number) {
+      const dx = (length * Math.cos(a)) / 2,
+        dz = (length * Math.sin(a)) / 2
+      const start: Point = [u + x - dx, v + z - dz],
+        end: Point = [u + x + dx, v + z + dz]
+      pavers(b, start, end, width, h, paving.brick)
+      for (const side of [-1, 1])
+        pavers(b, start, end, 0.84, h + 0.004, paving.stone, side * (width / 2 - 0.42))
+    }
+    court(-24, 3, 0.244, 81, 64, 0.052)
+    court(49, 38, 0.193, 100, 14, 0.064)
+    court(47, -29, -0.901, 72, 14, 0.058)
   }
   for (const { center, model } of nearby(origin)) {
     const [x, z] = local(center, origin)

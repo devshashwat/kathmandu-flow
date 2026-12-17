@@ -2,7 +2,7 @@
 
 [Play on GitHub Pages](https://devshashwat.github.io/kathmandu-flow/)
 
-Choose **Delivery** or **Explore**, then tap a starting point. Start on Durbar Marg, at Boudhanath, Basantapur, Patan Durbar Square, Swayambhunath or Dharahara. Explore starts off duty. Tap **Find orders** whenever you're ready.
+Choose **Delivery** or **Explore**, then tap a starting point. Start on Durbar Marg, at Boudhanath, Basantapur, Patan Durbar Square, Swayambhunath or Dharahara. Explore also offers a Thamel start on Thabahi Sadak. Choose Basantapur in Explore to face the temple terraces. Explore starts off duty. Tap **Find orders** whenever you're ready.
 
 In Delivery, accept the phone offer and follow the gold arrows. The first restaurant is just ahead. Brake alongside the seller at the edge of the road and tap **Pick up**. Follow the new route to the customer waiting at a numbered gate. Slow down within 9 m and tap **Deliver**. Restaurant and home are at least 1.25 km apart, and the road journey can be considerably longer.
 
@@ -30,7 +30,9 @@ A hard crash knocks you off the bike and breaks your streak. Hitting a pedestria
 
 **Every page load starts a fresh ride.** Open Pause (Esc) for **Restart game** or **End game**. Only completed shift scores and the sound settings carry over in this browser. Friends on different devices play independently. There is no account or shared online leaderboard.
 
-Open **Pause → Settings & controls** to adjust **Bike volume** (40% by default) or **Flute volume** (25%). Set either to 0% to silence it while keeping street sounds, notifications and [Nepali dialogue](docs/VOICE_CREDITS.md). Both sliders remember your settings on this device.
+Open **Pause → Settings & controls** to adjust **Bike volume** (40% by default), **Street sounds** (38%) and **Flute volume** (25%). Set any to 0% to silence it while keeping the rider horn, notifications and [Nepali dialogue](docs/VOICE_CREDITS.md). Each slider remembers your settings on this device.
+
+[Local field recordings](docs/STREET_AUDIO.md) bring traffic from Jawalakhel and footsteps from Patan Durbar Square into the ride. Street sounds get quieter as you leave a main road. Press H or tap the horn to hear a horn recorded in Basantapur. The first tap can use a synthesized horn while the recording loads.
 
 [Valley Morning](public/street/valley-flute.mp3) is an original bamboo flute melody for Delivery and Explore. The music gets quieter when someone speaks and resumes in place after a pause.
 
@@ -45,5 +47,7 @@ Use Node 24, run `npm ci` then `npm run dev`. Run `npm run check` for formatting
 ## Geography
 
 Zoom out while riding to look across the rooftops. Press C or choose **Center view** in the pause settings to return to the bike. On the city map, zoom into a neighborhood to see building outlines, gardens and small lanes.
+
+Pedestrians follow footpaths, narrow shared lanes, pedestrian courts and zebra crossings. They check for approaching vehicles before stepping off a curb, and vehicles yield at occupied crossings. Where mapped crossings are sparse, the game includes some estimated zebra locations. The painted markings and crossing routes share the same coordinates.
 
 The scene combines OpenStreetMap footprints and [street details](docs/MAP_DETAILS.md), USGS terrain and modified Copernicus Sentinel data (2025). Data coverage varies across Kathmandu and central Patan. Heights, facades, entrances and temple models are illustrated reconstructions. Some features are simplified or omitted for visibility and access. Signal heads are decorative. Traffic, vendors, orders, fares and meeting points are fictional. The map is for play and omits many local streets. See [data sources](docs/DATA_SOURCES.md), [landmarks](docs/LANDMARKS.md), [terrain](docs/TERRAIN.md) and [third-party notices](NOTICE.md).

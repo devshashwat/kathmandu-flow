@@ -11,8 +11,10 @@ import {
   Object3D,
   PlaneGeometry,
 } from 'three'
-import { Batch, rng, local, type Point } from './geometry'
-import { chooseVehicle, fleet } from './fleet'
+import { Batch, rng, type Point } from './geometry'
+import type { Footprint } from './district'
+import { footTraffic, walkStep } from './footTraffic'
+import { chooseVehicle, fleet, fleetMaterial } from './fleet'
 import type { Street } from './landscape'
 import type { EdgeAssignment } from '../core/types'
 
@@ -64,16 +66,19 @@ export function movingScene(
   ground: (x: number, z: number) => number = () => 0,
   origin?: Point,
   ride = false,
+  features: Footprint[] = [],
+  blocked?: (x: number, z: number) => boolean,
 ) {
   const group = new Group()
   const byId = new Map(edges.map((e) => [e.id, e]))
 
   const body = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide })
   const dummy = new Object3D()
+  const vehicleBody = fleetMaterial()
   const vehicles = (ride || (import.meta.env.DEV && edges.length) ? fleet() : []).map(
     (geometry) => {
       geometry.computeBoundingBox()
-      return new InstancedMesh(geometry, body, maxVehiclesPerStyle)
+      return new InstancedMesh(geometry, vehicleBody, maxVehiclesPerStyle)
     },
   )
   const birds = [-1, 1].map((sign) => {
@@ -100,7 +105,7 @@ export function movingScene(
     return new InstancedMesh(b.geometry(), body, 9)
   })
   group.add(...vehicles, ...birds)
-  const walkers = []
+  const { walkers, crossings } = footTraffic(paths, features, origin, blocked, ride)
   const people = ['#b9364e', '#354361', '#efaf45', '#487f74'].map(
     (color, i) => new InstancedMesh(pedestrian(color, i), body, maxPeoplePerStyle),
   )
@@ -135,18 +140,8 @@ export function movingScene(
   }
   const lanes = []
   for (const s of paths) {
-    const pedestrians = rng((s.road.osmWayId ?? 731) * 29)
-    for (let i = 0; i < Math.floor(s.length / (ride ? 9 : 14)); i++) {
-      const direction = pedestrians() > 0.5 ? 1 : -1
-      walkers.push({
-        s,
-        model: Math.floor(pedestrians() * 4),
-        start: pedestrians() * s.length,
-        offset: direction * (s.width / 2 + 0.64 + 0.68 * pedestrians()),
-        speed: direction * (1 + pedestrians() * 0.6),
-      })
-    }
     if (!vehicles.length || s.road.id === closed) continue
+    const marks = crossings.filter((m) => m.path === s)
     for (const [index, id] of s.road.flowEdgeIds.entries()) {
       const e = byId.get(id)
       // Ambient game vehicles use an illustrative cadence, independent of
@@ -167,7 +162,7 @@ export function movingScene(
         if (!amount) continue
         const gap = s.length / amount
         const cars = Array.from({ length: amount }, (_, j) => {
-          const model = chooseVehicle(random, gap, lane)
+          const model = chooseVehicle(random, s.width < 6 ? 10 : gap, lane)
           const box = vehicles[model].geometry.boundingBox!
           // Leave a wider choice of position inside the lane for motorcycles.
           const room = Math.max(0, s.width / s.laneCount - (box.max.z - box.min.z))
@@ -175,68 +170,22 @@ export function movingScene(
           return { model, bias, wait: 0, hold: 0, shift: (j + random() * 0.22) * gap }
         })
         lanes.push({
+          marks,
           s,
           cars,
           offset,
           reverse,
           speed: ride
-            ? Math.min(12, s.road.speedKph / 3.6) * (0.68 + random() * 0.26)
+            ? Math.min(s.width < 5 ? 3.5 : 12, s.road.speedKph / 3.6) * (0.68 + random() * 0.26)
             : (s.length / e!.travelTimeSeconds!) * (0.92 + lane * 0.08),
           start: random() * s.length,
         })
       }
     }
   }
-  // Clockwise kora around Boudhanath, plus foot traffic through Basantapur.
-  if (origin) {
-    const random = rng(903)
-    const [x, z] = local([85.3619719, 27.7214802], origin)
-    const [u, v] = local([85.30639, 27.70423], origin)
-    if (Math.hypot(x, z) < 200)
-      for (let i = 0; i < 92; i++) {
-        const r = 50.7 + random() * 2.8
-        const length = Math.PI * 2 * r
-        walkers.push({
-          s: {
-            length,
-            at: (d: number) => ({
-              x: x + Math.cos(d / r) * r,
-              z: z + Math.sin(d / r) * r,
-              angle: d / r + Math.PI / 2,
-            }),
-          },
-          model: i % 4,
-          start: random() * length,
-          offset: 0,
-          speed: 0.72 + random() * 0.66,
-        })
-      }
-    if (Math.hypot(u, v) < 200)
-      for (let i = 0; i < 34; i++) {
-        const offset = 2 + random() * 6
-        walkers.push({
-          s: {
-            length: 58,
-            at: (d: number) => ({
-              x: u + offset + Math.sin(d * 0.13),
-              z: v + Math.abs(d - 29) - 10,
-              angle: d < 29 ? -Math.PI / 2 : Math.PI / 2,
-            }),
-          },
-          model: i % 4,
-          start: random() * 58,
-          offset: 0,
-          speed: 0.7 + random() * 0.65,
-        })
-      }
-  }
-  const traffic = lanes,
-    sidewalk = walkers
+  const traffic = lanes
   const contacts = new Contacts()
-  const reactions = new WeakMap<
-    object,
-    { lag: number; fall: number; yield: number; fallYaw: number }
-  >()
+  let previousRider: Point | undefined
   let previous = 0,
     age = 0
   function update(time: number, rider?: Point, lens?: Point, seconds = 0) {
@@ -248,31 +197,45 @@ export function movingScene(
       nearbyPeople = 0
     const [rx, rz] = rider ?? [0, 0]
     for (const actor of actors) actor.count = 0
-    for (const walker of sidewalk) {
-      const { s, model, start, speed, offset } = walker
-      let state = reactions.get(walker)
-      if (!state) {
-        state = { lag: 0, fall: -10, yield: 0, fallYaw: 0 }
-        reactions.set(walker, state)
+    // Check both directions before anyone steps off the kerb. Once a
+    // person commits, approaching vehicles yield until they reach safety.
+    for (const mark of crossings) {
+      mark.occupied = false
+      const d = Math.hypot(mark.x - rx, mark.z - rz)
+      const closing =
+        previousRider && dt > 0
+          ? (Math.hypot(mark.x - previousRider[0], mark.z - previousRider[1]) - d) / dt
+          : 0
+      mark.busy = !!rider && d < Math.max(14, 4 + closing * 3)
+    }
+    previousRider = rider
+    for (const { marks, s, cars, reverse, speed, start } of traffic) {
+      if (!marks.length) continue
+      for (const car of cars) {
+        const d = ((time - car.wait) * speed + start + car.shift) % s.length
+        const front = vehicles[car.model].geometry.boundingBox!.max.x + 1.5
+        for (const mark of marks) {
+          const gap = (reverse ? s.length - mark.along : mark.along) - d
+          if (gap >= -front && gap < front + speed * 2.4) mark.busy = true
+        }
       }
+    }
+    for (const state of walkers) {
       const since = age - state.fall
-      if (since < 3.35) state.lag += dt
-      const p = s.at(
-        (((start + (time - state.lag) * speed) % s.length) + s.length) % s.length,
-        offset,
-      )
+      const p = walkStep(state, dt, age)
+      const { model, speed } = state
       const mesh = people[model]
       if (mesh.count >= maxPeoplePerStyle || (p.x - rx) ** 2 + (p.z - rz) ** 2 > 148 ** 2) continue
       const distance = Math.hypot(p.x - rx, p.z - rz)
       const down = collapse(since)
       const cross = (p.z - rz) * Math.cos(p.angle) - (p.x - rx) * Math.sin(p.angle)
-      const avoid =
-        rider && distance < 5 && since > 3.5
-          ? Math.sign(cross || 1) * Math.min(0.57, (5 - distance) * 0.2)
-          : 0
-      state.yield += (avoid - state.yield) * Math.min(1, dt * 3.5)
-      p.x -= Math.sin(p.angle) * state.yield
-      p.z += Math.cos(p.angle) * state.yield
+      const glanceAt =
+        !p.moving && state.track.crossing
+          ? Math.sin(time * 2.1) * 0.59
+          : rider && distance < 5 && since > 3.5
+            ? Math.sign(cross || 1) * Math.min(0.57, (5 - distance) * 0.2)
+            : 0
+      state.glance += (glanceAt - state.glance) * Math.min(1, dt * 3.5)
       if (rider && distance < 12) {
         nearbyPeople++
         if (since > 3.5)
@@ -293,10 +256,15 @@ export function movingScene(
       // The planted shoe travels backwards at pavement speed relative to the
       // hips. During swing the ankle clears the pavement and the knee flexes.
       const step = 0.46 + 0.107 * Math.abs(speed)
-      const phase = (((time - state.lag) * Math.abs(speed) + start) / (2 * step)) % 1
+      const phase = p.moving ? (state.travel / (2 * step)) % 1 : 0.25
       const stride = Math.cos(phase * Math.PI * 2) * (1 - down)
-      const y = ground(p.x, p.z) + 0.205
-      const heading = -p.angle + (speed < 0 ? Math.PI : 0)
+      const y = ground(p.x, p.z) + p.height
+      const target = -p.angle + (speed < 0 ? Math.PI : 0)
+      const delta = target - state.heading
+      state.heading = Number.isFinite(delta)
+        ? state.heading + Math.atan2(Math.sin(delta), Math.cos(delta)) * Math.min(1, dt * 6)
+        : target
+      const heading = state.heading
       const turn = state.fallYaw - heading
       const yaw = heading + Math.atan2(Math.sin(turn), Math.cos(turn)) * down
       const sn = Math.sin(yaw),
@@ -319,17 +287,17 @@ export function movingScene(
         dummy.rotation.set(0, yaw, tilt + swing, 'YXZ')
       }
       joint(0, hip - 0.844, -0.031 * (1 - down))
-      // Twist the shoulders toward a nearby rider while stepping aside.
-      const glance = state.yield * Math.sign(speed) * (1 - down)
+      // Twist the shoulders toward a nearby rider without leaving the pavement.
+      const glance = state.glance * Math.sign(speed) * (1 - down)
       dummy.rotation.y += glance * 0.63 - stride * 0.08
       dummy.updateMatrix()
       mesh.setMatrixAt(mesh.count++, dummy.matrix)
       for (const side of [-1, 1]) {
         const cycle = (phase + (side < 0 ? 0.5 : 0)) % 1
-        const swing = Math.max(0, 2 * cycle - 1)
+        const swing = p.moving ? Math.max(0, 2 * cycle - 1) : 0
         const reach = step * (cycle < 0.5 ? 0.5 - 2 * cycle : swing * swing * (3 - 2 * swing) - 0.5)
         const lift = 0.065 + 0.129 * Math.sin(swing * Math.PI) ** 2
-        const toe = (1 - down) * reach
+        const toe = p.moving ? (1 - down) * reach : 0
         const bend = Math.acos(Math.min(1, Math.hypot(toe, hip - lift) / (2 * bone)))
         const axis = Math.atan2(toe, hip - lift) + down * side * 0.09
         const thigh = axis + bend
@@ -361,13 +329,22 @@ export function movingScene(
         arms.setMatrixAt(arms.count++, dummy.matrix)
       }
     }
-    for (const { s, cars, offset, reverse, speed, start } of traffic)
+    for (const { marks, s, cars, offset, reverse, speed, start } of traffic)
       for (const car of cars) {
         if (car.hold > age) car.wait += dt
         const d = ((time - car.wait) * speed + start + car.shift) % s.length
         const distance = reverse ? s.length - d : d
         const model = vehicles[car.model]
         if (model.count >= maxVehiclesPerStyle) continue
+        for (const mark of marks) {
+          const gap = (mark.along - distance) * (reverse ? -1 : 1)
+          if (
+            mark.occupied &&
+            gap > 0 &&
+            gap < model.geometry.boundingBox!.max.x + 2.6 + speed * 0.15
+          )
+            car.hold = Math.max(age + 0.28, car.hold)
+        }
         // Follow a short chord so that the lane offset and steering interpolate
         // across polyline corners rather than jumping to the next segment.
         const head = s.at(distance + 1.6)
@@ -473,6 +450,8 @@ export function movingScene(
       }
       shadow.material.map?.dispose()
       shadow.material.dispose()
+      vehicleBody.map?.dispose()
+      vehicleBody.dispose()
       body.dispose()
     },
   }
