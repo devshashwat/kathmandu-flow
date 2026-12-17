@@ -123,10 +123,14 @@
   font-size: clamp(16px, 1.3vw, 21px);
   font-weight: 660;
 }
-.spawn-options button:nth-child(7):last-child {
-  grid-column: 1 / -1;
-  min-height: 54px;
-  flex-direction: row;
+@media (min-width: 641px) {
+  .spawn-options.explore-starts {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .explore-starts button {
+    font-size: clamp(15px, 1.1vw, 18px);
+    padding-inline: 7px;
+  }
 }
 .spawn-options svg {
   width: clamp(30px, 2.65vw, 46px);

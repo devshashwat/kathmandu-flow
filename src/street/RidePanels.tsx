@@ -159,11 +159,19 @@ function Menu({ s }: { s: Session }) {
   return (
     <>
       <p>
-        {p.total} delivered · {fare(p.money)} · {meters(p.distance)} ridden · {s.crashes}/
-        {fallLimit} falls
+        {s.onFoot ? (
+          <>
+            {p.visited.length} places discovered · {meters(p.distance)} travelled
+          </>
+        ) : (
+          <>
+            {p.total} delivered · {fare(p.money)} · {meters(p.distance)} travelled · {s.crashes}/
+            {fallLimit} falls
+          </>
+        )}
       </p>
       <button className="honey" onClick={() => s.back()}>
-        Resume ride
+        {s.onFoot ? 'Resume walk' : 'Resume ride'}
       </button>
       <button className="glass" onClick={() => s.open('restart')}>
         Restart game
@@ -321,6 +329,13 @@ function Help({ s }: { s: Session }) {
     <>
       <div className="guide-list">
         <div>
+          <strong>Explore on foot</strong>
+          <p>
+            Use the stick, arrows or WASD to walk. Tap Run or hold Shift to run. Drag to turn the
+            view or use Q and E. Switch between walking and riding with B when you have no order.
+          </p>
+        </div>
+        <div>
           <strong>Ride</strong>
           <p>
             Hold Gas and steer with the stick. You can also push the stick forward to ride or pull
@@ -330,9 +345,9 @@ function Help({ s }: { s: Session }) {
         <div>
           <strong>Look around</strong>
           <p>
-            Drag the street view to look around. Pinch or scroll out to see the rooftops. Use Center
-            view or press C to return to the bike. Hold Q to look back. H sounds the horn. R returns
-            you to the nearest mapped road.
+            Drag the street view to look around. Pinch or scroll out past the rooftops to open the
+            full city map. Press C to return to street level. On the bike, hold Q to look back. H
+            sounds the horn. R returns you to the nearest mapped road.
           </p>
         </div>
         <div>

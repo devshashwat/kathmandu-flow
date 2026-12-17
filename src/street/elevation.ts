@@ -1,3 +1,4 @@
+import { fetchWithTimeout } from './streetFetch'
 // Local, filtered Skadi grids. See docs/TERRAIN.md for coverage and provenance.
 type Elevation = (longitude: number, latitude: number) => number
 
@@ -55,7 +56,7 @@ function readGrid(
 }
 
 async function fetchElevation(): Promise<Elevation> {
-  const response = await fetch(import.meta.env.BASE_URL + 'terrain/valley-v1.bin')
+  const response = await fetchWithTimeout(import.meta.env.BASE_URL + 'terrain/valley-v1.bin')
   if (!response.ok || !response.body) throw Error('Elevation data unavailable')
   const stream = response.body.pipeThrough(new DecompressionStream('gzip'))
   const bytes = new DataView(await new Response(stream).arrayBuffer())

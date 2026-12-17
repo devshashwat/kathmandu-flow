@@ -2,25 +2,28 @@
 
 [Play on GitHub Pages](https://devshashwat.github.io/kathmandu-flow/)
 
-Choose **Delivery** or **Explore**, then tap a starting point. Start on Durbar Marg, at Boudhanath, Basantapur, Patan Durbar Square, Swayambhunath or Dharahara. Explore also offers a Thamel start on Thabahi Sadak. Choose Basantapur in Explore to face the temple terraces. Explore starts off duty. Tap **Find orders** whenever you're ready.
+Choose **Delivery** or **Explore**, then tap a starting point. Start on Durbar Marg, at Boudhanath, Basantapur, Patan Durbar Square, Swayambhunath or Dharahara. Explore starts on foot and adds two starting points. Choose **Thamel** to walk along Thabahi Sadak or **Pashupatinath** to face the temple across the Bagmati. Tap **Ride bike** and then **Find orders** to start work.
 
 In Delivery, accept the phone offer and follow the gold arrows. The first restaurant is just ahead. Brake alongside the seller at the edge of the road and tap **Pick up**. Follow the new route to the customer waiting at a numbered gate. Slow down within 9 m and tap **Deliver**. Restaurant and home are at least 1.25 km apart, and the road journey can be considerably longer.
 
 The city stays open between jobs. The minimap opens a searchable city map with 69 places to discover across Kathmandu and central Patan in Lalitpur. When you're off duty, pick a destination or tap a street to set a waypoint.
 
-## How to ride
+## How to play
 
-| Action             | Phone                                                    | Keyboard and mouse                                    |
-| ------------------ | -------------------------------------------------------- | ----------------------------------------------------- |
-| Ride               | Hold Gas and steer with the stick. Pull back to reverse. | WASD or arrows                                        |
-| Horn               | Tap the horn                                             | H                                                     |
-| Brake              | Hold Brake                                               | Space                                                 |
-| Pick up or deliver | Slow down within 9 m and tap the action                  | E                                                     |
-| Orders             | Tap Find orders or the current destination               | O                                                     |
-| Look around        | Drag to look around. Pinch in to see rooftops.           | Drag, scroll or +/−, C to reset, hold Q for rear view |
-| Explore            | Tap the minimap. Drag, pinch or tap Fit city.            | M, drag and scroll                                    |
-| Leaderboard        | Tap the trophy                                           | L                                                     |
-| Return to a street | Pause → Settings & controls → Back to road               | R                                                     |
+| Action             | Phone                                                    | Keyboard and mouse                                     |
+| ------------------ | -------------------------------------------------------- | ------------------------------------------------------ |
+| Walk               | Move the stick. Drag the street to turn the camera.      | WASD or arrows to move, Q/E or drag to turn the camera |
+| Run                | Tap Run to toggle                                        | Hold Shift while moving                                |
+| Switch transport   | Tap Ride bike or Walk while off duty                     | B                                                      |
+| Ride               | Hold Gas and steer with the stick. Pull back to reverse. | WASD or arrows                                         |
+| Horn               | Tap the horn                                             | H                                                      |
+| Brake              | Hold Brake                                               | Space                                                  |
+| Pick up or deliver | Slow down within 9 m and tap the action                  | E                                                      |
+| Orders             | Tap Find orders or the current destination               | O                                                      |
+| Look around        | Drag to look around. Pinch in to see rooftops.           | Drag, scroll or +/−, C to reset, hold Q for rear view  |
+| Explore            | Tap the minimap. Drag, pinch or tap Fit city.            | M, drag and scroll                                     |
+| Leaderboard        | Tap the trophy                                           | L                                                      |
+| Return to a street | Pause → Settings & controls → Back to road               | R                                                      |
 
 Each five-delivery shift earns a spot on this browser’s leaderboard. Earnings decide the ranking and shorter times break ties. Deliver before the clock runs out for a tip and an on-time streak. Late deliveries still earn the base fare. Discovering a new place earns 20 XP. Open the trophy to change the name for your next score.
 
@@ -46,8 +49,8 @@ Use Node 24, run `npm ci` then `npm run dev`. Run `npm run check` for formatting
 
 ## Geography
 
-Zoom out while riding to look across the rooftops. Press C or choose **Center view** in the pause settings to return to the bike. On the city map, zoom into a neighborhood to see building outlines, gardens and small lanes.
+Pinch or scroll out to look across the rooftops. Keep zooming out or tap **Whole city** to open the full 2D map. Play pauses while you browse. Drag and zoom into any neighborhood to see building outlines, gardens and smaller lanes. **Return to me** or **C** takes you back to your character at street level. In Delivery, the minimap opens the current route. Tap **Fit city** for the entire valley.
 
 Pedestrians follow footpaths, narrow shared lanes, pedestrian courts and zebra crossings. They check for approaching vehicles before stepping off a curb, and vehicles yield at occupied crossings. Where mapped crossings are sparse, the game includes some estimated zebra locations. The painted markings and crossing routes share the same coordinates.
 
-The scene combines OpenStreetMap footprints and [street details](docs/MAP_DETAILS.md), USGS terrain and modified Copernicus Sentinel data (2025). Data coverage varies across Kathmandu and central Patan. Heights, facades, entrances and temple models are illustrated reconstructions. Some features are simplified or omitted for visibility and access. Signal heads are decorative. Traffic, vendors, orders, fares and meeting points are fictional. The map is for play and omits many local streets. See [data sources](docs/DATA_SOURCES.md), [landmarks](docs/LANDMARKS.md), [terrain](docs/TERRAIN.md) and [third-party notices](NOTICE.md).
+The scene combines OpenStreetMap footprints and [street details](docs/MAP_DETAILS.md), USGS terrain and modified Copernicus Sentinel data (2025). Data coverage varies across Kathmandu and central Patan. Heights, facades, entrances and temple models are illustrated reconstructions. Some features are simplified or omitted for visibility and access. Traffic lights use simulated phases at mapped signals and selected major junctions. Vehicles wait at red lights. Cars and buses are excluded on routes too tight for their bodies and turns. Dogs use clear stretches of footpath. Local lanes narrow or end at building footprints, with adjustments to preserve through routes and delivery access. Traffic, vendors, orders, fares and meeting points are fictional. The map is for play and omits many local streets. See [data sources](docs/DATA_SOURCES.md), [landmarks](docs/LANDMARKS.md), [terrain](docs/TERRAIN.md) and [third-party notices](NOTICE.md).

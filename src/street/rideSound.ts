@@ -14,6 +14,8 @@ export class RideSound {
   private wind?: GainNode
   private noise?: AudioBuffer
   private running = false
+  private onFoot = false
+  private nextStep = 0
   private brake = false
   private nextTraffic = 0
   private nextFootsteps = 0
@@ -229,7 +231,7 @@ export class RideSound {
         c.onstatechange = () => this.onChange?.()
         this.failed = false
         // The ride may already have started before its first input.
-        this.update(this.lastSpeed, this.running, this.brake, this.throttle)
+        this.update(this.lastSpeed, this.running, this.brake, this.throttle, this.onFoot)
         this.syncLoops()
       }
       const c = this.c
@@ -330,7 +332,8 @@ export class RideSound {
     b.start(t, Math.random())
     b.stop(t + length)
   }
-  update(kmh: number, enabled: boolean, braking = false, throttle = false) {
+  update(kmh: number, enabled: boolean, braking = false, throttle = false, onFoot = false) {
+    this.onFoot = onFoot
     if (enabled !== this.running) {
       if (!enabled) this.stopSpeech()
       this.running = enabled
@@ -348,12 +351,19 @@ export class RideSound {
     const revs = 57 + speed * 1.17 - gearDrop(24) - gearDrop(47) - gearDrop(66) + (throttle ? 8 : 0)
     this.motor?.frequency.setTargetAtTime(revs, c.currentTime, 0.16)
     this.gain?.gain.setTargetAtTime(
-      enabled ? 0.16 + 0.00095 * speed + (throttle ? 0.043 : 0) : 0,
+      enabled && !onFoot ? 0.16 + 0.00095 * speed + (throttle ? 0.043 : 0) : 0,
       c.currentTime,
       0.06,
     )
-    this.wind?.gain.setTargetAtTime(enabled ? 0.00145 * speed : 0, c.currentTime, 0.1)
-    if (enabled && braking && !previousBrake && speed > 5) {
+    this.wind?.gain.setTargetAtTime(enabled && !onFoot ? 0.00145 * speed : 0, c.currentTime, 0.1)
+    if (enabled && onFoot && speed > 1 && c.currentTime >= this.nextStep) {
+      const run = speed > 9
+      const mix = this.streetVolume / 100
+      this.burst(run ? 350 : 425, 0.1, (run ? 0.28 : 0.21) * mix)
+      this.burst(1250, 0.07, 0.055 * mix, 0.025)
+      this.nextStep = c.currentTime + (run ? 0.265 : 0.42)
+    }
+    if (enabled && !onFoot && braking && !previousBrake && speed > 5) {
       this.burst(1700, 0.42, 0.24)
       this.tone(875, 425, 0.29, 0.058)
     }

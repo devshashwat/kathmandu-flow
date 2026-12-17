@@ -46,7 +46,7 @@ const outlines = new WeakMap<VectorTileLayer, Float32Array>()
 const stride = 8
 const yieldFrame = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
 
-async function footprints(layer: VectorTileLayer) {
+async function footprints(layer: VectorTileLayer, stale: () => boolean) {
   const cached = outlines.get(layer)
   if (cached) return cached
   const data = new Float32Array(layer.length * stride)
@@ -57,6 +57,7 @@ async function footprints(layer: VectorTileLayer) {
   for (let i = 0; i < layer.length; i++) {
     if (i % 256 === 0 && performance.now() - since > 4) {
       await yieldFrame()
+      if (stale()) return
       since = performance.now()
     }
     const f = layer.feature(i),
@@ -177,7 +178,14 @@ export async function skyline(
 ): Promise<InstancedMesh<BufferGeometry, MeshLambertMaterial> | undefined> {
   const x0 = ((origin[0] + 180) / 360) * 32768
   const z0 = (1 - Math.asinh(Math.tan((origin[1] * Math.PI) / 180)) / Math.PI) * 16384
-  const tasks: Promise<{ layer: VectorTileLayer; west: number; north: number } | undefined>[] = []
+  const tasks: {
+    x: number
+    z: number
+    source: string
+    west: number
+    north: number
+    distance: number
+  }[] = []
   for (
     let x = Math.max(24146, Math.floor(x0 - radius / tileWidth));
     x <= Math.min(24154, x0 + radius / tileWidth);
@@ -190,36 +198,45 @@ export async function skyline(
     ) {
       const west = (x - x0) * tileWidth,
         north = (z - z0) * tileDepth
-      if (
-        Math.hypot(Math.max(0, west, -west - tileWidth), Math.max(0, north, -north - tileDepth)) >
-        radius
+      const distance = Math.hypot(
+        Math.max(0, west, -west - tileWidth),
+        Math.max(0, north, -north - tileDepth),
       )
-        continue
+      if (distance > radius) continue
       // A missing background tile should leave its neighbours usable.
       const patanStart = [13758, 13759, 13759, 13760, 13760][x - 24148]
       const layers = z >= patanStart ? ['city', 'patan'] : ['city']
-      for (const source of layers)
-        tasks.push(
-          tile(x, z, source)
-            .then((t) => ({ layer: t.layers.city, west, north }))
-            .catch(() => undefined),
-        )
+      for (const source of layers) tasks.push({ x, z, source, west, north, distance })
     }
   }
 
   const compact = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches
   const cells = new Map<number, Block>()
+  // Reserve connections for the next playable district, its worker and sound.
+  // Abandon unstarted work on a fast ride, restart or change of viewpoint.
+  tasks.sort((a, b) => a.distance - b.distance)
   let start = performance.now()
-  for (const task of tasks) {
-    const data = await task
-    if (stale()) return
-    if (!data?.layer) continue
-    collect(await footprints(data.layer), data.west, data.north, origin, cells, compact)
-    if (performance.now() - start > 6) {
-      await yieldFrame()
-      start = performance.now()
+  let cursor = 0
+  async function gather() {
+    while (!stale() && cursor < tasks.length) {
+      const task = tasks[cursor++]
+      try {
+        const layer = (await tile(task.x, task.z, task.source)).layers.city
+        if (stale()) return
+        if (!layer) continue
+        const data = await footprints(layer, stale)
+        if (stale() || !data) return
+        collect(data, task.west, task.north, origin, cells, compact)
+      } catch {
+        // A corrupt optional sheet must not discard the rest of the skyline.
+      }
+      if (performance.now() - start > 5) {
+        await yieldFrame()
+        start = performance.now()
+      }
     }
   }
+  await Promise.all(Array.from({ length: compact ? 2 : 3 }, gather))
   if (!cells.size || stale()) return
 
   const b = new Batch()

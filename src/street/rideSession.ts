@@ -1,7 +1,7 @@
 import { fallLimit, consequence, type Hit } from './impact'
 import type { Road } from '../data'
 import type { Position } from './stories'
-import { startPosition, type StartId } from './deliverySites'
+import { exploreStarts, startPosition, type StartId } from './deliverySites'
 import { createNavigation, type RidePoint } from './navigation'
 import {
   accept,
@@ -48,9 +48,13 @@ export class Session {
   screen: Page = 'ride'
   started = false
   private origin?: RidePoint
+  private startName?: string
   onRestart = () => {}
   start(id: StartId, explore: boolean) {
     this.started = true
+    this.ride.onFoot = explore
+    this.startName = explore ? exploreStarts.find(([key]) => key === id)?.[1] : undefined
+    this.ride.initialLook = id === 'pashupatinath' ? 0.26 : 0
     this.profile.intro = !explore
     this.unlock()
     this.profile.pos = startPosition(id)
@@ -148,6 +152,7 @@ export class Session {
       this.profile.sound && !this.ride.paused && !this.ride.recovering,
       this.ride.brake,
       this.throttle,
+      this.onFoot,
     )
   }
 
@@ -178,6 +183,13 @@ export class Session {
     this.ride = {
       position: this.profile.pos,
       paused: true,
+      cameraZoom: (zoom) => {
+        const aerial = zoom < 0.56
+        if (this.aerial === aerial) return
+        this.aerial = aerial
+        this.render()
+      },
+      overview: () => this.open('map', true),
       brake: false,
       officerArrived: () => {
         if (this.ride.trafficStop && this.profile.sound) this.sound.police()
@@ -192,6 +204,29 @@ export class Session {
       report: (pos, speed) => this.report(pos, speed),
     }
     this.sound.onChange = () => this.render()
+  }
+  aerial = false
+  runLocked = false
+  get onFoot() {
+    return !!this.ride.onFoot
+  }
+  toggleRun() {
+    if (!this.onFoot || this.ride.paused) return
+    this.runLocked = !this.runLocked
+    this.input()
+    this.render()
+  }
+  switchMode() {
+    if (!this.ready || this.profile.active || this.ride.recovering || this.ride.trafficStop) return
+    this.profile.intro = false
+    this.nextOffer = 0
+    this.speed = 0
+    this.runLocked = false
+    this.ride.onFoot = !this.onFoot
+    this.clear()
+    this.view?.recover(this.profile.pos)
+    this.view?.aim()
+    this.render()
   }
   get goal() {
     return targetOf(this.profile, this.nav.stops)
@@ -250,13 +285,19 @@ export class Session {
     const xy = point(pos)
     const meters = gap(xy, point(p.pos))
     if (!this.ride.paused && meters < 30) p.distance += meters
-    p.pos = pos
+    if (this.origin && gap(xy, this.origin) > 10) this.ride.initialLook = 0
+    this.ride.position = p.pos = pos
     if (this.offer && !this.offerSeed && this.origin && gap(xy, this.origin) > 75)
       this.profile.intro = false
     if (!this.lastRoad || gap(xy, this.lastRoad) > 15) {
       this.lastRoad = xy
       const n = this.nav.nearestRoad(xy)
-      this.road = gap(n.point, xy) > 50 ? 'Kathmandu' : n.name
+      this.road =
+        this.startName && this.origin && gap(xy, this.origin) < 75
+          ? this.startName
+          : gap(n.point, xy) > 50
+            ? 'Kathmandu'
+            : n.name
     }
     if (!this.lastDiscovery || gap(xy, this.lastDiscovery) > 5) {
       this.lastDiscovery = xy
@@ -331,10 +372,13 @@ export class Session {
     this.save()
     this.onRestart()
   }
-  open(page: Page) {
+  wholeCity = false
+  open(page: Page, wholeCity = false) {
     if (this.ride.trafficStop || this.screen === 'ended') return
     if (page === 'orders' && this.profile.sound) this.sound.phone()
     if (!this.ready) return
+    if (this.screen === 'map' && page === 'ride') this.view?.aim()
+    this.wholeCity = wholeCity
     this.screen = page
     if (page === 'orders' && !this.profile.active)
       this.offers = makeOffers(this.nav, this.profile, this.offerSeed)
@@ -355,6 +399,7 @@ export class Session {
   take(job: Job) {
     this.nextOffer = 0
     if (this.profile.active) return
+    if (this.onFoot) this.switchMode()
     this.lastTick = performance.now()
     accept(this.profile, job)
     this.refreshRoute()
@@ -382,7 +427,7 @@ export class Session {
     if (this.screen !== 'ride' || !this.ready || this.ride.recovering) return
     if (this.offer) return this.take(this.offers[0])
     const p = this.profile
-    if (!p.active) return this.open('orders')
+    if (!p.active) return this.open(this.onFoot ? 'map' : 'orders')
     if (!this.near) {
       this.open('orders')
       return
@@ -505,11 +550,16 @@ export class Session {
     const down = (k: string) => this.buttons.has(k)
     const throttle = down('gas') ? -1 : down('reverse') ? 1 : this.stick[1]
     const horizontal = down('left') ? -1 : down('right') ? 1 : this.stick[0]
-    this.ride.brake = down('brake')
+    this.ride.running = this.onFoot && (this.runLocked || down('run'))
+    this.ride.brake = !this.onFoot && down('brake')
     this.ride.lookBack = down('rear')
     this.throttle = throttle < 0
     this.mix()
-    this.view?.drive(horizontal, throttle)
+    this.view?.drive(
+      horizontal,
+      throttle,
+      this.onFoot ? Number(down('turnRight')) - Number(down('turnLeft')) : 0,
+    )
   }
   teardown() {
     clearTimeout(this.noticeTimer)

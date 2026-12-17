@@ -1,3 +1,4 @@
+import { pashupatinath, shivalayaSites, pashupatiBlocked, shivalaya } from './pashupati'
 import { gaddiBaithak, shivaParvati, talejuBell } from './basantapur'
 import { pavers } from './surfaces'
 import { paving } from './facades'
@@ -916,7 +917,8 @@ const sites: Site[] = [
   { center: [85.2905803, 27.7149855], radius: 4, model: shikhara }, // Pratappur
   { center: [85.2904846, 27.7147584], radius: 4.3, model: shikhara }, // Anantapur
   { center: [85.2902097, 27.7150452], radius: 3.8, model: pagoda(0.224, 7, 2, 2, 2, true) }, // Hariti
-  { center: [85.3486653, 27.7104646], radius: 10.8, model: pagoda(0.65, 19.3, 2, 4.3, 3, true) }, // Pashupatinath
+  { center: [85.3486653, 27.7104646], radius: 41, model: pashupatinath },
+  ...shivalayaSites,
   { center: [85.3121692, 27.700545], radius: 10, model: dharahara },
   { center: [85.3067571, 27.7040431], radius: 6, model: gaddiBaithak },
   { center: [85.3064918, 27.7044128], radius: 7.82, model: shivaParvati },
@@ -946,12 +948,21 @@ function nearby(origin: Point) {
   cache.set(origin, list)
   return list
 }
-export function replacesBuilding(x: number, z: number, origin: Point): boolean {
+export function replacesBuilding(x: number, z: number, origin: Point, collision = false): boolean {
   for (const { center, radius, model } of nearby(origin)) {
+    if (collision && (model === pashupatinath || model === shivalaya)) continue
     const dx = (center[0] - origin[0]) * 98625 - x
     if (Math.abs(dx) > radius) continue
     const dz = (origin[1] - center[1]) * 110810 - z
-    if (model === narayanhiti || model === patanPalace) {
+    if (model === pashupatinath) {
+      const u = 0.8 * dx + 0.6 * dz,
+        v = 0.8 * dz - 0.6 * dx
+      if (
+        (Math.abs(u) < 34 && Math.abs(v) < 31) ||
+        (Math.abs(u - 36.9) < 2.6 && Math.abs(v + 2.6) < 5)
+      )
+        return true
+    } else if (model === narayanhiti || model === patanPalace) {
       const a = model === narayanhiti ? 0.106 : 0.19
       const along = dx * Math.cos(a) + dz * Math.sin(a)
       const depth = dz * Math.cos(a) - dx * Math.sin(a)
@@ -961,7 +972,7 @@ export function replacesBuilding(x: number, z: number, origin: Point): boolean {
         return true
     } else if (dx * dx + dz * dz < radius * radius) return true
   }
-  return false
+  return collision && pashupatiBlocked(x, z, origin)
 }
 
 export function landmarks(b: Batch, origin: Point) {

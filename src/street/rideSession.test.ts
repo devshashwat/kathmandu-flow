@@ -40,6 +40,40 @@ describe('Ride sessions', () => {
     expect(muted.profile.sound).toBe(false)
     muted.teardown()
   })
+  it('pauses at the city overview, returns to the same spot and keeps orders on the bike', () => {
+    const s = new Session(roads)
+    s.ready = true
+    s.profile.sound = false
+    s.start('pashupatinath', true)
+    s.sync()
+    const start = { ...s.profile.pos }
+    expect(s.onFoot).toBe(true)
+    expect(s.offer).toBe(false)
+    s.control('run', true)
+    expect(s.ride.running).toBe(true)
+    s.control('run', false)
+    expect(s.ride.running).toBe(false)
+    s.toggleRun()
+    expect(s.ride.running).toBe(true)
+    s.ride.cameraZoom?.(0.25)
+    expect(s.aerial).toBe(true)
+    s.ride.overview?.()
+    expect(s.screen).toBe('map')
+    expect(s.wholeCity).toBe(true)
+    expect(s.ride.paused).toBe(true)
+    s.back()
+    expect(s.ride.paused).toBe(false)
+    expect(s.profile.pos).toEqual(start)
+    s.switchMode()
+    expect(s.onFoot).toBe(false)
+    expect(s.ride.running).toBe(false)
+    s.switchMode()
+    s.take(s.offers[0])
+    expect(s.profile.active).toBeDefined()
+    s.switchMode()
+    expect(s.onFoot).toBe(false)
+    s.teardown()
+  })
   it.each([false, true])(
     'ends play on the fifth fall only, including free ride (%s)',
     (explore) => {

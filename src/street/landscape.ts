@@ -1,3 +1,4 @@
+import { sharedPaving } from './streetFit'
 import { roadWear, curvedEdges } from './roadWear'
 import { isThamelLane, thamel } from './thamel'
 import { roadFurniture } from './roadFurniture'
@@ -60,27 +61,12 @@ export function streets(roads: readonly Road[], origin: Point) {
 }
 export type Street = ReturnType<typeof streets>[number]
 
-function wires(b: Batch, start: Point, end: Point) {
-  const height = [7.34, 6.84, 6.36, 6.26]
-  for (let j = 0; j < height.length; j++) {
-    const wire = (t: number, offset: number): [number, number, number] => {
-      const [x, z] = interpolate(start, end, t)
-      return [x, height[j] - 4 * t * (1 - t) * (0.41 + 0.18 * j) + offset, z]
-    }
-    for (let i = 0; i < 7; i++) {
-      const t = i / 7,
-        u = (i + 1) / 7,
-        w = j === 2 ? 0.065 : 0.035
-      b.quad(wire(t, 0), wire(t, w), wire(u, w), wire(u, 0), '#2e302f')
-    }
-  }
-}
-
 function streetDetail(
   b: Batch,
   path: Street,
   paths: Street[],
   plants: ReturnType<typeof planting>,
+  pavingFor: ReturnType<typeof sharedPaving>,
 ) {
   const { segments, width: w, length, road, laneCount, at } = path
   roadWear(b, path)
@@ -89,13 +75,14 @@ function streetDetail(
   if (road.highway === 'residential' || road.highway === 'living_street') {
     curvedEdges(b, path, true, () => false)
     const brick = road.highway === 'living_street'
-    for (const { a, b: end } of segments) {
+    pavingFor(path, (a, end, width) => {
       sections(a, end, 6, (p, q) => {
-        if (Math.hypot(...p) < 220) pavers(b, p, q, w, 0.091, brick ? paving.brick : paving.stone)
-        else b.strip(p, q, w, 0.091, brick ? '#b37d65' : '#92918c')
-        for (const s of [-1, 1]) b.strip(p, q, 0.118, 0.097, '#706963', s * (w / 2 - 0.06))
+        if (Math.hypot(...p) < 220)
+          pavers(b, p, q, width, 0.091, brick ? paving.brick : paving.stone)
+        else b.strip(p, q, width, 0.091, brick ? '#b37d65' : '#92918c')
+        for (const s of [-1, 1]) b.strip(p, q, 0.118, 0.097, '#706963', s * (width / 2 - 0.06))
       })
-    }
+    })
     return
   }
   const thamelLane = w < 5
@@ -199,40 +186,6 @@ function streetDetail(
         )
     }
   }
-  let prev: Point | undefined
-  for (let d = 13; d < length - 7; d += 27) {
-    const { x, z, angle } = at(d, w / 2 + 0.55)
-    if (Math.hypot(x, z) > 258 || plants.occupied(x, z)) {
-      prev = undefined
-      continue
-    }
-    const post = durbar ? '#475250' : '#9d988d'
-    b.drum(x, -0.18, z, 0.146, 0.078, 7.85, post, 6)
-    b.drum(x, 0.23, z, 0.176, 0.17, 0.63, '#474c4b', 6)
-    if (!durbar) {
-      if (prev) wires(b, prev, [x, z])
-      prev = [x, z]
-      if (Math.hypot(x, z) < 105) {
-        // Telecom splice box, cable loop and mounting strap.
-        b.box(x, 4.42, z, 0.27, 0.48, 0.32, '#424846', angle)
-        b.box(x, 4.34, z, 0.29, 0.048, 0.34, '#8a8476', angle)
-        const loop = (i: number, r: number): [number, number, number] => {
-          const t = (i * Math.PI) / 6
-          const d = 0.32 + r * Math.cos(t)
-          return [x + Math.cos(angle) * d, 5.13 + r * Math.sin(t) * 1.16, z + Math.sin(angle) * d]
-        }
-        for (let i = 0; i < 12; i++)
-          b.quad(loop(i, 0.31), loop(i, 0.255), loop(i + 1, 0.255), loop(i + 1, 0.31), '#2d2b2a')
-      }
-      for (const h of [7.36, 6.84, 6.37]) b.box(x, h, z, 0.17, 0.1, 0.45, '#434644', angle)
-      if (d % 2 === 0) continue
-    }
-    const arm = at(d, w / 2 - 0.48),
-      light = at(d, w / 2 - 1.41)
-    b.box(arm.x, 7.63, arm.z, 0.115, 0.13, 2.21, post, angle)
-    b.box(light.x, 7.59, light.z, 0.42, 0.16, 0.93, '#647270', angle)
-    b.box(light.x, 7.49, light.z, 0.35, 0.06, 0.82, '#fcf1cf', angle)
-  }
   for (let d = 11; d < length - 7; d += durbar ? 12 : 21) {
     for (const side of [-1, 1]) {
       const { x, z } = at(d, side * (w / 2 + (durbar ? 3.28 : 1.73)))
@@ -301,13 +254,16 @@ export function districtModel(
 ) {
   const b = new Batch()
   const pond = local([85.3153, 27.7078], origin)
-  ground(b, cover)
+  ground(b, cover, features)
   const details = features.filter((f) => isDetail(f.kind))
   const base = features.filter((f) => !isDetail(f.kind))
-  surfaces(b, base, pond)
+  surfaces(b, base, pond, paths, origin)
   causeway(b, pond)
   const plants = planting(b, features.filter(reservesSpace), paths, origin)
-  for (const site of vendorSites(features, paths, origin, plants.occupied)) kiosk(b, site)
+  for (const site of vendorSites(features, paths, origin, plants.occupied)) {
+    kiosk(b, site)
+    plants.reserve(site.ring, 0.2, true)
+  }
   // Keep a gap in hedges, trees, railings and lamp posts along the path
   // from each sidewalk to the counter or residential gate.
   const ox = (origin[0] - 85.32) * 98625,
@@ -330,9 +286,10 @@ export function districtModel(
       false,
     )
   }
+  roadFurniture(b, features, paths, plants, origin)
   streetFurniture(b, details, paths, plants, origin)
-  for (const path of paths) streetDetail(b, path, paths, plants)
-  roadFurniture(b, details, paths, plants)
+  const pavingFor = sharedPaving(features, origin)
+  for (const path of paths) streetDetail(b, path, paths, plants, pavingFor)
   if (Math.hypot(...pond) < 425) {
     const random = rng(984)
     for (const side of [-1, 1])

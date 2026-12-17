@@ -16,6 +16,8 @@ import {
 import './ride-map.css'
 
 type Props = {
+  onFoot?: boolean
+  overview?: boolean
   roads: readonly Road[]
   stops: RideStop[]
   pos: Position
@@ -680,7 +682,9 @@ function Mini({ data }: { data: Props }) {
 function Full({ data }: { data: Props }) {
   const { pos, stops, visited, onClose, onResume, goal, delivering } = data
   const { container, size } = useMapSize()
-  const [camera, change] = useState<Camera | 'city' | 'route'>(delivering ? 'route' : 'city')
+  const [camera, change] = useState<Camera | 'city' | 'route'>(
+    delivering && !data.overview ? 'route' : 'city',
+  )
   const [selection, pick] = useState<Selection>()
   const [query, search] = useState('')
   const [expanded, expand] = useState(false)
@@ -747,6 +751,10 @@ function Full({ data }: { data: Props }) {
         }
         const delta = 68 / view.scale
         switch (e.key) {
+          case 'c':
+          case 'C':
+            onClose()
+            break
           case 'Home':
             reset()
             break
@@ -783,8 +791,8 @@ function Full({ data }: { data: Props }) {
           <span lang="ne">काठमाडौं</span>
         </div>
         <button className="km-back" onClick={onResume}>
-          <I name="helmet" size={21} />
-          Back to ride
+          <I name={data.onFoot ? 'walk' : 'helmet'} size={21} />
+          {data.onFoot || data.overview ? 'Return to me' : 'Back to ride'}
         </button>
       </header>
       <aside className={'km-directory' + (expanded ? ' km-expanded' : '')}>
@@ -906,8 +914,8 @@ function Full({ data }: { data: Props }) {
               <I name="expand" />
             </button>
             <button
-              aria-label="Center on rider"
-              title="Center on rider"
+              aria-label={data.onFoot ? 'Center on me' : 'Center on rider'}
+              title={data.onFoot ? 'Center on me' : 'Center on rider'}
               onClick={() => {
                 expand(false)
                 focus()
@@ -941,7 +949,7 @@ function Full({ data }: { data: Props }) {
                   ? 'Finish the delivery before setting a new waypoint.'
                   : goal
                     ? 'The gold line shows your route.'
-                    : 'Select a place or tap the map to plan a ride.'}
+                    : 'Choose a place or tap the map to set a waypoint.'}
             </p>
             {delivering && selected && <p>Finish the delivery before setting a new waypoint.</p>}
           </div>

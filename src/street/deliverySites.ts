@@ -35,11 +35,16 @@ export const starts = [
   ['swayambhunath', 'Swayambhunath', 'hill'],
   ['dharahara', 'Dharahara', 'tower'],
 ] as const
-export const exploreStarts = [...starts, ['thamel', 'Thamel', 'galli']] as const
+export const exploreStarts = [
+  ...starts,
+  ['thamel', 'Thamel', 'galli'],
+  ['pashupatinath', 'Pashupatinath', 'ghats'],
+] as const
 export type StartId = (typeof exploreStarts)[number][0]
 // Approach points face the nearby counter and keep the motorcycle on the
 // connected street. Coordinates use the same east/south metres as the sites.
 const spawns: Record<StartId, [number, number, number]> = {
+  pashupatinath: [2873.1152, -20.0823, 0.97184],
   thamel: [-788.2, -474.52, 1.435],
   momo: [rideStart.x, rideStart.z, rideStart.yaw],
   'patan-square': [398.8, 4063.11, -2.2757],

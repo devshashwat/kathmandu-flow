@@ -1,3 +1,5 @@
+import { entrances } from './deliverySites'
+import { segmentDistance } from '../map/model'
 import { facadeUV, cartLabel } from './facades'
 import { Batch, rng, type Point, type XYZ } from './geometry'
 import type { Footprint } from './district'
@@ -16,10 +18,16 @@ export function vendorSites(
   occupied = planting(new Batch(), features, paths, origin).occupied,
 ) {
   const sites: Site[] = []
+  const ox = (origin[0] - 85.32) * 98625,
+    oz = (27.71 - origin[1]) * 110810
+  const nearby = entrances.filter(({ curb }) => Math.hypot(curb[0] - ox, curb[1] - oz) < 185)
   function propose(x: number, z: number, angle: number, base: number) {
     if (x * x + z * z > 160 * 160 || sites.some((s) => (x - s.x) ** 2 + (z - s.z) ** 2 < 225))
       return
     if (occupied(x, z) || replacesBuilding(x, z, origin)) return
+    // Keep the entire approach, including the waiting customer, clear.
+    if (nearby.some(({ road, curb }) => segmentDistance([x + ox, z + oz], road, curb) < 2.25))
+      return
     const co = Math.cos(angle),
       si = Math.sin(angle)
     const at = (u: number, v: number): Point => [x + u * co - v * si, z + u * si + v * co]

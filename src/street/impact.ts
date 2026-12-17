@@ -25,6 +25,21 @@ export class Contacts {
   clear() {
     this.bodies.length = 0
   }
+  // A pedestrian needs just a shoulder radius, no front wheel. Allow
+  // separating movement when an NPC or stopping taxi crowds the player.
+  walkBlocked(x: number, z: number, dx: number, dz: number) {
+    for (const b of this.bodies) {
+      const u = x - b.x,
+        v = z - b.z
+      const px = u * b.c + v * b.s,
+        pz = v * b.c - u * b.s
+      const ax = Math.abs(px) - b.half,
+        az = Math.abs(pz) - b.width
+      if (ax >= 0.22 || az >= 0.22) continue
+      if (ax > az ? px * (dx * b.c + dz * b.s) < 0 : pz * (dz * b.c - dx * b.s) < 0) return true
+    }
+    return false
+  }
   probe(x: number, z: number, yaw: number, sign: number) {
     const dx = -Math.sin(yaw) * sign,
       dz = -Math.cos(yaw) * sign

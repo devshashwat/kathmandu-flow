@@ -1,3 +1,4 @@
+import { fetchWithTimeout } from './streetFetch'
 import { fallLimit } from './impact'
 import { restaurants, address } from './deliverySites'
 import { StartRide } from './StartRide'
@@ -129,6 +130,12 @@ function JobHud({ s }: { s: Session }) {
       </div>
     )
   }
+  if (s.onFoot)
+    return (
+      <button className="available floating" onClick={() => s.open('map', true)}>
+        <I name="map" size={21} /> City map <kbd>M</kbd>
+      </button>
+    )
   return (
     <button className="available floating" onClick={() => s.open('orders')}>
       <I name="box" size={23} /> Find orders <kbd>O</kbd>
@@ -170,6 +177,7 @@ function Rider({ roads, restart }: { roads: Road[]; restart: () => void }) {
   const [s] = useState(() => new Session(roads))
   const [, draw] = useReducer((v) => v + 1, 0)
   const [failure, fail] = useState(false)
+  const [attempt, retry] = useReducer((n) => n + 1, 0)
   const canvas = useRef<HTMLCanvasElement>(null),
     pin = useRef<HTMLDivElement>(null)
   useRiderInput(s)
@@ -188,10 +196,13 @@ function Rider({ roads, restart }: { roads: Road[]; restart: () => void }) {
         dead = true
       }
     const host = canvas.current!
+    let lost = false
     const error = () => {
+      lost = true
       if (!dead) {
         s.ready = false
         s.ride.paused = true
+        s.clear()
         s.sound.update(0, false)
         fail(true)
       }
@@ -211,11 +222,11 @@ function Rider({ roads, restart }: { roads: Road[]; restart: () => void }) {
       })
       s.view = v
       const result = await v.focus(roads[0])
-      if (dead || !result) return
+      if (dead || lost || !result) return
       s.ready = true
       s.partial = result === 'partial'
       s.sync()
-      if (s.partial) s.toast('Some buildings are unavailable. Reload to retry.')
+      if (s.partial) s.toast('Some street details are unavailable.')
     }
     void load().catch((e) => {
       console.error(e)
@@ -228,8 +239,10 @@ function Rider({ roads, restart }: { roads: Road[]; restart: () => void }) {
       dead = true
       clearInterval(timer)
       host.removeEventListener('webglcontextlost', error)
+      s.view?.dispose()
+      s.view = undefined
     }
-  }, [roads, s, started])
+  }, [roads, s, started, attempt])
   if (!started) return <StartRide s={s} begin={(id, explore) => s.start(id, explore)} />
   const p = s.profile,
     job = p.active
@@ -244,60 +257,102 @@ function Rider({ roads, restart }: { roads: Road[]; restart: () => void }) {
       aria-label="Kathmandu Flow delivery game"
     >
       <canvas
+        key={attempt}
         className="ride-viewport"
         ref={canvas}
         data-ready={s.ready}
-        aria-label="3D motorcycle ride through Kathmandu. Use WASD or the arrow keys to ride, and M to open the map."
+        aria-label={
+          s.onFoot
+            ? 'Walk in Kathmandu with WASD or arrows. Hold Shift to run. Press M for the map.'
+            : '3D motorcycle ride through Kathmandu. Use WASD or the arrow keys to ride, and M to open the map.'
+        }
       />
       <div ref={pin} className="ride-pin" hidden>
         <div>
           <I name={job ? (job.picked ? 'flag' : 'shop') : 'marker'} size={21} />
         </div>
       </div>
-      {!s.ready && <Loading failed={failure} retry={() => location.reload()} />}
+      {!s.ready && (
+        <Loading
+          failed={failure}
+          retry={() => {
+            fail(false)
+            s.aerial = false
+            retry()
+          }}
+        />
+      )}
       {s.ready && s.ride.trafficStop && <Checkpoint s={s} />}
       {s.ready && !s.ride.trafficStop && (
         <>
           <div className="ride-vignette" />
           <div className="ride-hud" hidden={full}>
-            <button
-              className="ride-horn floating circle-button"
-              aria-label="Horn"
-              onClick={() => {
-                if (s.profile.sound) s.sound.horn()
-                else s.toggleSound()
-              }}
-            >
-              <I name="horn" />
-            </button>
+            {!s.onFoot && (
+              <button
+                className="ride-horn floating circle-button"
+                aria-label="Horn"
+                onClick={() => {
+                  if (s.profile.sound) s.sound.horn()
+                  else s.toggleSound()
+                }}
+              >
+                <I name="horn" />
+              </button>
+            )}
             {p.sound && s.sound.status === 'blocked' && (
               <button className="restore-sound honey" onClick={() => s.testSound()}>
                 Tap for sound
               </button>
             )}
             <div className="ride-jobs">
-              <JobHud s={s} />
+              {s.aerial ? (
+                <div className="aerial-actions">
+                  <button className="available floating" onClick={() => s.open('map', true)}>
+                    <I name="map" size={20} />
+                    Whole city
+                  </button>
+                  <button className="honey" onClick={() => s.view?.aim()}>
+                    <I name="marker" size={18} />
+                    Return to me
+                  </button>
+                </div>
+              ) : (
+                <JobHud s={s} />
+              )}
             </div>
             <div className="wallet-row">
-              <button
-                className="wallet floating"
-                aria-label={
-                  'Shift progress, ' +
-                  p.deliveries +
-                  ' of ' +
-                  shiftSize +
-                  ' orders, ' +
-                  p.money +
-                  ' rupees'
-                }
-                onClick={() => s.open('scores')}
-              >
-                <strong>{fare(p.money)}</strong>
-                <span>
-                  <I name="box" size={17} />
-                  {p.deliveries}/{shiftSize}
-                </span>
-              </button>
+              {!s.offer && !job ? (
+                <button
+                  className="wallet mode-button floating"
+                  aria-label={s.onFoot ? 'Ride bike' : 'Walk'}
+                  title="Switch transport (B)"
+                  onClick={() => s.switchMode()}
+                >
+                  <I name={s.onFoot ? 'bike' : 'walk'} size={22} />
+                  {s.onFoot ? 'Ride bike' : 'Walk'}
+                  <kbd>B</kbd>
+                </button>
+              ) : (
+                <button
+                  className="wallet floating"
+                  aria-label={
+                    'Shift progress, ' +
+                    p.deliveries +
+                    ' of ' +
+                    shiftSize +
+                    ' orders, ' +
+                    p.money +
+                    ' rupees'
+                  }
+                  onClick={() => s.open('scores')}
+                >
+                  <strong>{fare(p.money)}</strong>
+                  <span>
+                    <I name="box" size={17} />
+                    {p.deliveries}/{shiftSize}
+                  </span>
+                </button>
+              )}
               <button
                 className="circle-button floating"
                 title={p.sound ? 'Mute game' : 'Enable sound'}
@@ -306,14 +361,16 @@ function Rider({ roads, restart }: { roads: Road[]; restart: () => void }) {
               >
                 <I name={p.sound ? 'sound' : 'mute'} size={20} />
               </button>
-              <button
-                className="circle-button trophy floating"
-                aria-label="Leaderboard"
-                title="Leaderboard (L)"
-                onClick={() => s.open('scores')}
-              >
-                <I name="cup" />
-              </button>
+              {!s.onFoot && (
+                <button
+                  className="circle-button trophy floating"
+                  aria-label="Leaderboard"
+                  title="Leaderboard (L)"
+                  onClick={() => s.open('scores')}
+                >
+                  <I name="cup" />
+                </button>
+              )}
               <button
                 className="circle-button floating"
                 aria-label="Pause game"
@@ -327,24 +384,39 @@ function Rider({ roads, restart }: { roads: Road[]; restart: () => void }) {
               <I name="marker" size={18} />
               <span>{s.road}</span>
             </div>
-            <div className="ride-bottom">
-              <Instruments s={s} />
-            </div>
+            <div className="ride-bottom">{!s.onFoot && <Instruments s={s} />}</div>
             <div className="ride-keys">
               <span>
                 <kbd>W</kbd>
                 <kbd>A</kbd>
                 <kbd>S</kbd>
-                <kbd>D</kbd> Ride
+                <kbd>D</kbd> {s.onFoot ? 'Walk' : 'Ride'}
               </span>
               <span>
-                <kbd>Space</kbd> Brake
+                {s.onFoot ? (
+                  <>
+                    <kbd>Shift</kbd> Run
+                  </>
+                ) : (
+                  <>
+                    <kbd>Space</kbd> Brake
+                  </>
+                )}
               </span>
               <span>
                 <kbd>M</kbd> Map
               </span>
               <span>
-                <kbd>O</kbd> Orders
+                {s.onFoot ? (
+                  <>
+                    <kbd>Q</kbd>
+                    <kbd>E</kbd> Turn
+                  </>
+                ) : (
+                  <>
+                    <kbd>O</kbd> Orders
+                  </>
+                )}
               </span>
             </div>
             <TouchControls s={s} />
@@ -389,6 +461,8 @@ function Rider({ roads, restart }: { roads: Road[]; restart: () => void }) {
               goal={s.goal?.point}
               visited={p.visited}
               full={full}
+              overview={s.wholeCity}
+              onFoot={s.onFoot}
               onPick={(stop) => s.waypoint(stop)}
               onPoint={(pt) => {
                 const road = s.nav.nearestRoad(pt)
@@ -414,7 +488,7 @@ export function Game() {
   const [failed, fail] = useState(false)
   useEffect(() => {
     const ctrl = new AbortController()
-    fetch(roadNetworkUrl, { signal: ctrl.signal })
+    fetchWithTimeout(roadNetworkUrl, 12000, ctrl.signal)
       .then(async (r) => {
         if (!r.ok) throw new Error('Network data missing')
         const data = await r.json()

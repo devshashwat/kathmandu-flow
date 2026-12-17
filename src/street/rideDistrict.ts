@@ -17,7 +17,7 @@ export interface RequestDistrict {
   features: Footprint[]
   roads: Road[]
   origin: Point
-  cover: ReturnType<Cover>[]
+  cover: Uint8Array
   heights: Float32Array
 }
 export interface DistrictMesh {
@@ -52,11 +52,16 @@ export function streamDistrict(material: MeshLambertMaterial) {
   let thread: Worker | undefined
   let disabled = false
   let release: (() => void) | undefined
-  function stop() {
-    disabled = true
+  // A later focus supersedes an unfinished one. Settle its promise and
+  // terminate that specific job before handing callbacks to the next worker.
+  function cancel() {
     thread?.terminate()
     thread = undefined
     release?.()
+  }
+  function stop() {
+    disabled = true
+    cancel()
   }
   async function build(
     features: Footprint[],
@@ -66,14 +71,16 @@ export function streamDistrict(material: MeshLambertMaterial) {
     land: Cover,
   ) {
     if (disabled || !globalThis.Worker) return
+    if (release) cancel()
     try {
       const worker = (thread ??= new Worker(new URL('./rideDistrict.worker.ts', import.meta.url), {
         type: 'module',
       }))
       // Match the source's 10 m land-cover spacing and 12 m terrain sampler.
-      const cover = []
+      const cover = new Uint8Array(101 * 101)
       for (let j = -50; j <= 50; j++)
-        for (let i = -50; i <= 50; i++) cover.push(land(i * 10, j * 10))
+        for (let i = -50; i <= 50; i++)
+          cover[i + 50 + (j + 50) * 101] = land(i * 10, j * 10).index ?? 14
       const heights = new Float32Array(129 * 129)
       for (let j = 0; j < 129; j++)
         for (let i = 0; i < 129; i++) heights[i + 129 * j] = ground((i - 64) * 12, (j - 64) * 12)
@@ -84,8 +91,11 @@ export function streamDistrict(material: MeshLambertMaterial) {
         cover,
         heights,
       }
-      const data = await new Promise<DistrictMesh | undefined>((resolve, reject) => {
-        const timeout = setTimeout(stop, 12000)
+      const data = await new Promise<DistrictMesh | undefined>((resolve) => {
+        const fail = () => {
+          if (worker === thread) cancel()
+        }
+        const timeout = setTimeout(fail, 12000)
         const finish = (data?: DistrictMesh) => {
           clearTimeout(timeout)
           worker.onmessage = worker.onerror = worker.onmessageerror = null
@@ -94,12 +104,12 @@ export function streamDistrict(material: MeshLambertMaterial) {
         }
         release = finish
         worker.onmessage = ({ data }: MessageEvent<DistrictMesh>) => finish(data)
-        worker.onmessageerror = stop
-        worker.onerror = stop
+        worker.onmessageerror = fail
+        worker.onerror = fail
         try {
-          worker.postMessage(request, [heights.buffer])
-        } catch (e) {
-          reject(e)
+          worker.postMessage(request, [heights.buffer, cover.buffer])
+        } catch {
+          fail()
         }
       })
       if (data) return receive(data, material)

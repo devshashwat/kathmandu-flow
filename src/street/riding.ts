@@ -23,6 +23,11 @@ export type Ride = {
   paused: boolean
   brake: boolean
   lookBack?: boolean
+  initialLook?: number
+  onFoot?: boolean
+  running?: boolean
+  cameraZoom?: (zoom: number) => void
+  overview?: () => void
 }
 
 export function wrapAngle(angle: number) {
@@ -60,12 +65,14 @@ export function advance(
   const dt = seconds / steps
   gas = Math.max(-1, Math.min(1, gas))
   steer = Math.max(-1, Math.min(1, steer))
+  // Damp small thumb movements and straighten promptly when the stick is released.
+  steer *= 0.6 + 0.4 * Math.abs(steer)
   for (let i = 0; i < steps; i++) {
-    m.steering = approach(m.steering, steer, dt * (steer === 0 ? 8 : 5.8))
+    m.steering = approach(m.steering, steer, dt * (steer === 0 ? 13 : 5.8))
     const opposing = m.speed * gas < 0
     m.braking = brake || opposing
-    const target = brake ? 0 : gas * (gas > 0 ? 20 : 4.4)
-    const acceleration = brake ? 17.5 : opposing ? 11 : gas === 0 ? 3.2 : gas < 0 ? 4.5 : 7.4
+    const target = brake ? 0 : gas > 0 ? Math.min(20 * gas, 20 - 8 * m.steering ** 2) : gas * 4.4
+    const acceleration = brake ? 17.5 : opposing ? 11 : gas === 0 ? 4.7 : gas < 0 ? 4.5 : 7.4
     m.speed = approach(m.speed, target, dt * acceleration)
     // At walking speed, let the rider plant a foot and pivot out of a tight alley.
     const absSpeed = Math.abs(m.speed)
@@ -155,7 +162,7 @@ export function districtObstacles(features: Footprint[], paths: Street[], origin
     water: Point[][] = []
   const streams: [Point, Point][] = []
   const lanes: [Point, Point, number][] = []
-  for (const { kind, ring } of features) {
+  for (const { kind, ring, width } of features) {
     if (kind === 'water') water.push(ring)
     if (isBoundary(kind) && ring.length === 2) buildings.push(boundaryRing(ring))
     if (kind === 'river' || kind === 'local' || kind === 'lane') {
@@ -164,7 +171,7 @@ export function districtObstacles(features: Footprint[], paths: Street[], origin
           b = ring[i]
         if (segmentDistance([0, 0], a, b) > 285) continue
         if (kind === 'river') streams.push([a, b])
-        else lanes.push([a, b, kind === 'local' ? 2.25 : 1])
+        else lanes.push([a, b, (width ?? (kind === 'local' ? 4.5 : 2)) / 2])
       }
     }
     if (kind !== 'building' || ring.length < 4) continue
@@ -180,26 +187,32 @@ export function districtObstacles(features: Footprint[], paths: Street[], origin
     if (Math.abs(area) >= 19 && Math.hypot(cx, cz) < 280 && !replacesBuilding(cx, cz, origin))
       buildings.push(ring)
   }
-  const city = walls(buildings, (x, z) => replacesBuilding(x, z, origin))
+  const city = walls(buildings)
+  const landmarks = walls([], (x, z) => replacesBuilding(x, z, origin, true))
   const ponds = walls(water)
   const stalls = walls(
     vendorSites(features.filter(reservesSpace), paths, origin).map((s) => s.ring),
   )
-  const obstacle = (x: number, z: number) =>
-    city.blocked(x, z) ||
-    ponds.blocked(x, z) ||
-    streams.some(([a, b]) => segmentDistance([x, z], a, b) < 6)
+  const natural = (x: number, z: number) =>
+    ponds.blocked(x, z) || streams.some(([a, b]) => segmentDistance([x, z], a, b) < 8.5)
   // Pedestrians do not use the rider's underpass exemptions. Clipping
   // paths here avoids scanning every mapped alley at every sample.
-  const footBlocked = (x: number, z: number) => stalls.blocked(x, z) || obstacle(x, z)
+  const solid = (x: number, z: number) => city.blocked(x, z) || stalls.blocked(x, z)
+  const footBlocked = (x: number, z: number) =>
+    solid(x, z) || landmarks.blocked(x, z) || natural(x, z)
   function blocked(x: number, z: number) {
-    if (stalls.blocked(x, z)) return true
-    if (!obstacle(x, z)) return false
+    // A context line never grants passage through a house or a wall.
+    if (solid(x, z)) return true
+    const water = natural(x, z)
+    if (!water && !landmarks.blocked(x, z)) return false
     const p: Point = [x, z]
-    // Road centre lines are authoritative at map seams and underpasses.
+    // Keep mapped bridges and routes along the edges of landmark plazas open.
     if (paths.some((s) => s.segments.some(({ a, b }) => segmentDistance(p, a, b) < s.width * 0.5)))
       return false
-    return !lanes.some(([a, b, radius]) => segmentDistance(p, a, b) < radius)
+    return !water || !lanes.some(([a, b, radius]) => segmentDistance(p, a, b) < radius)
   }
-  return { blocked, footBlocked, cameraRange: city.cameraRange }
+  function cameraRange(x: number, z: number, a: number, range: number) {
+    return landmarks.cameraRange(x, z, a, city.cameraRange(x, z, a, range))
+  }
+  return { blocked, footBlocked, cameraRange }
 }

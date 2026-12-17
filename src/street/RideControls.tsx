@@ -13,6 +13,7 @@ const bindings: Record<string, string> = {
   arrowright: 'right',
   ' ': 'brake',
   q: 'rear',
+  shift: 'run',
 }
 export function useRiderInput(s: Session) {
   useEffect(() => {
@@ -29,7 +30,7 @@ export function useRiderInput(s: Session) {
         e.target instanceof HTMLTextAreaElement
       )
         return
-      if (down && e.repeat) {
+      if (down && e.repeat && k !== '-' && k !== '=' && k !== '+') {
         if (bindings[k]) e.preventDefault()
         return
       }
@@ -47,6 +48,11 @@ export function useRiderInput(s: Session) {
       if (s.screen !== 'ride') return
       if (k === ' ' && e.target instanceof HTMLButtonElement && e.target.matches(':focus-visible'))
         return
+      if (s.onFoot && (k === 'q' || k === 'e')) {
+        e.preventDefault()
+        s.control(k === 'q' ? 'turnLeft' : 'turnRight', down)
+        return
+      }
       if (bindings[k]) {
         e.preventDefault()
         s.control(bindings[k], down)
@@ -54,8 +60,11 @@ export function useRiderInput(s: Session) {
       }
       if (!down) return
       switch (k) {
+        case 'b':
+          s.switchMode()
+          break
         case 'h':
-          if (s.profile.sound) s.sound.horn()
+          if (!s.onFoot && s.profile.sound) s.sound.horn()
           break
         case 'e':
           s.action()
@@ -171,7 +180,8 @@ export function TouchControls({ s }: { s: Session }) {
     el.style.setProperty('--tilt-y', (y / m) * dist + 'px')
     const axis = (v: number, t: number) =>
       Math.sign(v) * Math.min(1, Math.max(0, (Math.abs(v) - t) / (1 - t)))
-    s.steer(axis(x, 0.12), axis(y, 0.28))
+    if (s.onFoot) s.steer(axis(x / m, 0.08), axis(y / m, 0.08))
+    else s.steer(axis(x, 0.15), axis(y, 0.22))
   }
   function lift(e: ReactPointerEvent<HTMLButtonElement>) {
     if (pointer.current !== e.pointerId) return
@@ -183,7 +193,7 @@ export function TouchControls({ s }: { s: Session }) {
     <div className="touch-rig">
       <button
         className="rider-stick"
-        aria-label="Steer, accelerate or reverse with joystick"
+        aria-label={s.onFoot ? 'Walk with joystick' : 'Steer, accelerate or reverse with joystick'}
         onPointerDown={(e) => {
           e.preventDefault()
           pointer.current = e.pointerId
@@ -209,8 +219,22 @@ export function TouchControls({ s }: { s: Session }) {
         <i />
       </button>
       <div className="pedals">
-        <Pedal s={s} input="brake" label="Brake" />
-        <Pedal s={s} input="gas" label="Gas" />
+        {s.onFoot ? (
+          <button
+            className="pedal sprint"
+            aria-label="Run"
+            aria-pressed={s.runLocked}
+            onClick={() => s.toggleRun()}
+          >
+            <I name="run" size={29} />
+            <span>{s.runLocked ? 'Running' : 'Run'}</span>
+          </button>
+        ) : (
+          <>
+            <Pedal s={s} input="brake" label="Brake" />
+            <Pedal s={s} input="gas" label="Gas" />
+          </>
+        )}
       </div>
     </div>
   )

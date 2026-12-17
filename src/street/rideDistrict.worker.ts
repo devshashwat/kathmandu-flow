@@ -1,3 +1,4 @@
+import { surfacesByIndex } from './cover'
 import { entrances } from './deliverySites'
 import { MeshLambertMaterial } from 'three'
 import { streetBlocks } from './blocks'
@@ -14,7 +15,7 @@ self.onmessage = ({ data: request }: MessageEvent<RequestDistrict>) => {
     features,
     origin,
     paths,
-    (x, z) => cover[sample(x) + 101 * sample(z)],
+    (x, z) => surfacesByIndex[cover[sample(x) + 101 * sample(z)]],
     entrances,
   )
   // Reuse the already-smoothed grid sent by the main thread. All district

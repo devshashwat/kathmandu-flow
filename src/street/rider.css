@@ -1383,3 +1383,46 @@
     padding: 5px 9px;
   }
 }
+
+.aerial-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.ride-world button.wallet.mode-button:not(.km-atlas button, .km-radar button) {
+  font-weight: 650;
+  gap: 8px;
+}
+.mode-button svg {
+  color: var(--gold);
+}
+.ride-world button.pedal.sprint:not(.km-atlas button, .km-radar button) {
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+}
+.ride-world button.pedal.sprint[aria-pressed='true']:not(.km-atlas button, .km-radar button) {
+  background: var(--gold);
+  border-color: #fff3c1;
+  color: #132630;
+}
+@media (max-width: 900px), (pointer: coarse), (max-height: 540px) {
+  .ride-world .mode-button kbd,
+  .ride-world .available kbd {
+    display: none;
+  }
+  .ride-world
+    .aerial-actions
+    button:is(.available, .honey):not(.km-atlas button, .km-radar button) {
+    padding-inline: 11px;
+    font-size: 14px;
+    gap: 6px;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .ride-world .aerial-actions {
+    flex-direction: column;
+    align-items: start;
+  }
+}

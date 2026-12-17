@@ -1,3 +1,6 @@
+import { streetDogs, maxDogs } from './dogs'
+import { citySignals } from './citySignals'
+import { trafficFit } from './trafficFit'
 import { Contacts, collapse } from './impact'
 import {
   DataTexture,
@@ -70,6 +73,8 @@ export function movingScene(
   blocked?: (x: number, z: number) => boolean,
 ) {
   const group = new Group()
+  const signals = citySignals(features, paths, ground, origin, ride, blocked)
+  group.add(signals.group)
   const byId = new Map(edges.map((e) => [e.id, e]))
 
   const body = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide })
@@ -125,9 +130,10 @@ export function movingScene(
   arm.box(0.029, -0.41, 0, 0.101, 0.191, 0.102, '#b67a52')
   arm.box(0.087, -0.555, 0, 0.112, 0.133, 0.101, '#b67a52')
   const arms = new InstancedMesh(arm.geometry(), body, capacity * 2)
-  const shadow = contactShadows(capacity + vehicles.length * maxVehiclesPerStyle)
-  const actors = [...vehicles, ...people, legs, feet, arms, shadow]
-  group.add(...people, legs, feet, arms, shadow)
+  const dogs = streetDogs(ride ? walkers : [], body, paths, blocked)
+  const shadow = contactShadows(capacity + vehicles.length * maxVehiclesPerStyle + maxDogs)
+  const actors = [...vehicles, ...people, legs, feet, arms, shadow, ...dogs.meshes]
+  group.add(...people, legs, feet, arms, shadow, ...dogs.meshes)
   for (const actor of [...actors, ...birds]) {
     actor.frustumCulled = false
     actor.instanceMatrix.setUsage(DynamicDrawUsage)
@@ -138,6 +144,7 @@ export function movingScene(
     shadow.setMatrixAt(shadow.count++, dummy.matrix)
     dummy.scale.setScalar(1)
   }
+  const clearance = trafficFit(features)
   const lanes = []
   for (const s of paths) {
     if (!vehicles.length || s.road.id === closed) continue
@@ -161,14 +168,24 @@ export function movingScene(
             )
         if (!amount) continue
         const gap = s.length / amount
-        const cars = Array.from({ length: amount }, (_, j) => {
-          const model = chooseVehicle(random, s.width < 6 ? 10 : gap, lane)
-          const box = vehicles[model].geometry.boundingBox!
-          // Leave a wider choice of position inside the lane for motorcycles.
-          const room = Math.max(0, s.width / s.laneCount - (box.max.z - box.min.z))
-          const bias = (random() - 0.5) * room * (room > 3 ? 0.42 : 0.19)
-          return { model, bias, wait: 0, hold: 0, shift: (j + random() * 0.22) * gap }
-        })
+        const room = clearance(s, offset)
+        const cars = []
+        for (let j = 0; j < amount; j++) {
+          let model = chooseVehicle(random, s.width < 6 ? 10 : gap, lane)
+          let travel = room(vehicles[model].geometry.boundingBox!)
+          // Replace oversized traffic with a motorbike only when the smaller
+          // model also fits the full path. Keep the random phase independent.
+          const side = random() - 0.5
+          const shift = (j + random() * 0.22) * gap
+          if (travel < 0) {
+            model = side < 0 ? 8 : 9
+            travel = room(vehicles[model].geometry.boundingBox!)
+          }
+          if (travel < 0) continue
+          const bias = side * travel * (travel > 1.3 ? 0.74 : 0.34)
+          cars.push({ model, bias, travel, wait: 0, hold: 0, shift })
+        }
+        if (!cars.length) continue
         lanes.push({
           marks,
           s,
@@ -192,6 +209,7 @@ export function movingScene(
     const dt = Math.max(0, Math.min(0.16, time - previous))
     previous = time
     age += seconds
+    signals.update(time)
     contacts.clear()
     let nearbyCars = 0,
       nearbyPeople = 0
@@ -210,9 +228,19 @@ export function movingScene(
     }
     previousRider = rider
     for (const { marks, s, cars, reverse, speed, start } of traffic) {
-      if (!marks.length) continue
-      for (const car of cars) {
+      for (let i = 0; i < cars.length; i++) {
+        const car = cars[i]
         const d = ((time - car.wait) * speed + start + car.shift) % s.length
+        // Preserve order through a queue at a light, crossing or stopped rider.
+        if (cars.length > 1) {
+          const next = cars[(i + 1) % cars.length]
+          const lead = ((time - next.wait) * speed + start + next.shift) % s.length
+          const gap = (lead - d + s.length) % s.length
+          const space =
+            vehicles[car.model].geometry.boundingBox!.max.x -
+            vehicles[next.model].geometry.boundingBox!.min.x
+          if (gap < space + 1.5 + speed * dt) car.hold = Math.max(age + 0.2, car.hold)
+        }
         const front = vehicles[car.model].geometry.boundingBox!.max.x + 1.5
         for (const mark of marks) {
           const gap = (reverse ? s.length - mark.along : mark.along) - d
@@ -336,6 +364,8 @@ export function movingScene(
         const distance = reverse ? s.length - d : d
         const model = vehicles[car.model]
         if (model.count >= maxVehiclesPerStyle) continue
+        if (signals.stopping(s, reverse, distance, model.geometry.boundingBox!.max.x, speed, time))
+          car.hold = Math.max(age + 0.2, car.hold)
         for (const mark of marks) {
           const gap = (mark.along - distance) * (reverse ? -1 : 1)
           if (
@@ -368,8 +398,10 @@ export function movingScene(
           )
             car.hold = Math.max(car.hold, age + 0.25)
           const sgn = lateral > delta ? 1 : -1
-          const max = s.width / 2 - width - 0.15
-          lateral = Math.max(-max, Math.min(max, lateral + shift * sgn * t * t * (3 - 2 * t)))
+          lateral = Math.max(
+            offset - car.travel,
+            Math.min(offset + car.travel, lateral + shift * sgn * t * t * (3 - 2 * t)),
+          )
         }
         const x = mx - Math.sin(a) * lateral
         const z = mz + Math.cos(a) * lateral
@@ -410,6 +442,11 @@ export function movingScene(
         const box = model.geometry.boundingBox!
         shade((box.max.x - box.min.x) * 1.4, (box.max.z - box.min.z) * 1.55)
       }
+    dogs.update(time, rx, rz, ground, (x, y, z, yaw) => {
+      dummy.position.set(x, y, z)
+      dummy.rotation.set(0, yaw, 0, 'YXZ')
+      shade(1.36, 0.69)
+    })
     for (const m of actors) {
       if (!m.count) continue
       // Upload only the active portion of the reusable buffer.
@@ -452,6 +489,7 @@ export function movingScene(
       shadow.material.dispose()
       vehicleBody.map?.dispose()
       vehicleBody.dispose()
+      signals.dispose()
       body.dispose()
     },
   }

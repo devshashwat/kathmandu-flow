@@ -5,6 +5,8 @@ import { I } from './RideIcon'
 import './start.css'
 
 const monuments = {
+  ghats:
+    'M2 32H38M4 36H13M18 36H25M29 36H36M4 32V27H10V23H15V19M25 19V23H30V27H36V32M8 17Q14 16 16 12H24Q26 16 32 17L30 19H10ZM16 12V10H24V12M12 9L20 5L28 9L27 10H13ZM20 5V2M18 27V21H22V27M10 27H30',
   galli:
     'M3 36V6H12V36M28 36V9H37V36M3 16H12M28 19H37M6 36V27H10V36M31 36V27H35V36M12 8Q20 16 28 10M12 15Q21 23 28 17M15 10V14L18 12M20 12L21 16L24 12M3 36H37',
   avenue:
@@ -84,8 +86,8 @@ export function StartRide({
               Explore
             </button>
           </div>
-          <h2>{explore ? 'Where do you want to explore?' : 'Where do you want to start?'}</h2>
-          <div className="spawn-options">
+          <h2>{explore ? 'Where do you want to walk?' : 'Where do you want to start?'}</h2>
+          <div className={explore ? 'spawn-options explore-starts' : 'spawn-options'}>
             {(explore ? exploreStarts : starts).map(([id, name, art]) => (
               <button key={id} onClick={() => begin(id, explore)}>
                 <svg

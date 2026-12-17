@@ -1,3 +1,4 @@
+import { fetchWithTimeout } from './streetFetch'
 import type { Footprint } from './district'
 import { local, type Point } from './geometry'
 
@@ -21,7 +22,7 @@ export type Detail = [string, number, number, ...number[]]
 let dataset: Promise<Detail[]> | undefined
 
 async function load(): Promise<Detail[]> {
-  const response = await fetch(import.meta.env.BASE_URL + 'data/detail/street.json')
+  const response = await fetchWithTimeout(import.meta.env.BASE_URL + 'data/detail/street.json')
   if (!response.ok) throw Error('Street detail data unavailable')
   const rows: unknown = await response.json()
   if (!Array.isArray(rows) || rows.length > 100000) throw Error('Invalid street detail layer')

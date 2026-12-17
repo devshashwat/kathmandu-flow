@@ -1,3 +1,6 @@
+import { segmentDistance } from '../map/model'
+import { riverBed, riverCells, riverWorks } from './riverWorks'
+import type { Street } from './landscape'
 import { wornLane } from './roadWear'
 import { facadeUV, paving } from './facades'
 import { ShapeUtils, Vector2 } from 'three'
@@ -5,7 +8,8 @@ import { Batch, rng, type Point } from './geometry'
 import type { Footprint } from './district'
 import { inside } from './vegetation'
 
-export function ground(b: Batch, cover: import('./cover').Cover) {
+export function ground(b: Batch, cover: import('./cover').Cover, features: Footprint[] = []) {
+  const cuts = riverCells(features)
   const start = b.positions.length / 3
   for (let i = 0; i <= 100; i++)
     for (let j = 0; j <= 100; j++) {
@@ -13,9 +17,14 @@ export function ground(b: Batch, cover: import('./cover').Cover) {
       const x = i * 10 - 500,
         z = j * 10 - 500
       b.vertex([x, -0.1, z], cover(x, z).color)
-      if (i > 0 && j > 0 && Math.hypot(x, z) < 455)
+      if (i > 0 && j > 0 && Math.hypot(x, z) < 455 && !cuts.has(n - start))
         b.indices.push(n - 102, n - 101, n, n, n - 1, n - 102)
     }
+  for (const [key, edges] of cuts) {
+    const x = Math.floor(key / 101) * 10 - 500,
+      z = (key % 101) * 10 - 500
+    if (Math.hypot(x, z) < 455) riverBed(b, cover, x, z, edges)
+  }
 }
 
 export function interpolate(a: Point, b: Point, f: number): Point {
@@ -115,10 +124,17 @@ export function pavers(
     }
   }
 }
-export function surfaces(b: Batch, features: Footprint[], pond: Point) {
+export function surfaces(
+  b: Batch,
+  features: Footprint[],
+  pond: Point,
+  paths: Street[],
+  origin: Point,
+) {
+  riverWorks(b, features, paths, origin)
   const random = rng(99)
-  for (const { kind, ring } of features) {
-    if (kind === 'building') continue
+  for (const { kind, ring, width: trimmed } of features) {
+    if (kind === 'building' || kind === 'river') continue
     const water = kind === 'water'
     if (water || kind === 'garden') {
       patch(b, ring, water)
@@ -135,29 +151,22 @@ export function surfaces(b: Batch, features: Footprint[], pond: Point) {
           const u = x - pond[0],
             v = z - pond[1]
           if (Math.abs(u) < 76 && Math.abs(v) < 12) return
+          // A causeway crossing a water polygon must not run into a parapet.
+          if (
+            near &&
+            paths.some(({ segments, width }) =>
+              segments.some(({ a, b }) => segmentDistance([x, z], a, b) < width / 2 + 2.3),
+            )
+          )
+            return
           b.strip(a, c, 2.5, 0.119, '#c6ac8c')
           if (near) {
             b.box(x, 0.23, z, length + 0.03, 0.48, 1.05, '#996248', angle)
             b.box(x, 0.51, z, length + 0.04, 0.15, 1.1, '#d5be9d', angle)
           }
-        } else if (kind === 'river') {
-          b.strip(a, c, 17, -0.042, '#928672')
-          b.strip(a, c, 12, 0.015, '#70867b')
-          if (near)
-            for (let j = 0; j < 3; j++) {
-              const t = random() * 0.66
-              b.strip(
-                interpolate(a, c, t),
-                interpolate(a, c, t + 0.1 + random() * 0.22),
-                0.08,
-                0.046,
-                random() < 0.5 ? '#92a294' : '#62776f',
-                random() * 11 - 5.5,
-              )
-            }
         } else {
           const lane = kind === 'lane',
-            width = lane ? 2 : 4.5
+            width = trimmed ?? (lane ? 2 : 4.5)
           b.strip(a, c, width + 0.42, -0.014, '#b09e85')
           // Model the tightly built lanes between Asan, Indra Chowk and
           // New Road and the streets around Patan's palace as shared paving.

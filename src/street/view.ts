@@ -1,3 +1,5 @@
+import { advanceWalk } from './walking'
+import { fitStreets } from './streetFit'
 import { clearThamelLanes } from './thamel'
 import { fitBoundaries } from './streetFurniture'
 import { trafficStop } from './trafficStop'
@@ -85,6 +87,7 @@ export function createView(
       )
       moving.add(officer.group)
       zoom = 1
+      ride.cameraZoom?.(zoom)
       curbLook = orbit = look = 0
     }
   }
@@ -149,6 +152,7 @@ export function createView(
     anchor: Point = [0, 0],
     loading = false,
     retryAfter = 0
+  let retryTimer: ReturnType<typeof setTimeout> | undefined
   const sky = new HemisphereLight('#e1ebff', '#e4c5a3', 1.45)
   const sun = new DirectionalLight('#ffedcf', 3.03)
   sun.position.set(200, 186, 128)
@@ -230,6 +234,7 @@ export function createView(
       walking = true
       camera = eye
       recover(ride.position ?? { x: worldOrigin[0], z: worldOrigin[1], yaw })
+      look = ride.initialLook ?? 0
     } else if (game) {
       walking = true
       camera = eye
@@ -261,13 +266,13 @@ export function createView(
     Object.assign(bikeMotion, atRest(yaw))
     x = position.x - worldOrigin[0]
     z = position.z - worldOrigin[1]
-    boom = 4.8 / zoom
+    boom = (ride.onFoot ? 3.65 : 4.8) / zoom
     previous = 0
     dirty = true
     wake()
   }
   function moveBike(dx: number, dz: number) {
-    if (!immunity && ride) {
+    if (!immunity && ride && !ride.onFoot) {
       const nextX = x + dx,
         nextZ = z + dz
       const body = animation?.contacts.probe(
@@ -300,6 +305,7 @@ export function createView(
         south > (27.71 - 27.6671) * 110810
       )
         return false
+      if (ride?.onFoot && animation?.contacts.walkBlocked(u, v, u - x, v - z)) return false
       if (fronts?.blocked(u, v) && !fronts.blocked(x, z)) return false
       return !colliders.blocked(u, v) || colliders.blocked(x, z)
     }
@@ -310,7 +316,7 @@ export function createView(
     } else if (Math.abs(dx) > Math.abs(dz) * 0.45 && free(x + dx, z)) x += dx
     else if (Math.abs(dz) > Math.abs(dx) * 0.45 && free(x, z + dz)) z += dz
     else {
-      impact('obstacle', bikeMotion.steering)
+      if (!ride?.onFoot) impact('obstacle', bikeMotion.steering)
       return false
     }
     return true
@@ -320,7 +326,9 @@ export function createView(
     const velocity = Math.abs(bikeMotion.speed)
     const portrait = width < height
     const down = spill ? collapse(spill.age) : 0
-    const desired = officer ? 6.8 : (4.7 + down * 1.2 + (reduced ? 0 : velocity * 0.027)) / zoom
+    const desired = officer
+      ? 6.8
+      : ((ride.onFoot ? 3.65 : 4.7) + down * 1.2 + (reduced ? 0 : velocity * 0.027)) / zoom
     let a = viewYaw + orbit + curbLook + (ride.lookBack ? Math.PI : 0)
     if (officer) {
       const approach = officer.group.position
@@ -336,15 +344,21 @@ export function createView(
     const cx = x + boom * Math.sin(a),
       cz = z + boom * Math.cos(a)
     const high = Math.max(0, boom - 5)
-    const lift = down * 0.75 + Math.max(2.62, 2.91 + high * 0.53 + (ground(cx, cz) - y) * 0.72)
+    const lift =
+      down * 0.75 +
+      Math.max(2.27, (ride.onFoot ? 2.44 : 2.91) + high * 0.53 + (ground(cx, cz) - y) * 0.72)
     // When backed against a wall, raise the boom and look down from above.
     const heightM = y + rise + lift + Math.max(0, 2.6 - boom) * 0.59
     eye.near = 0.12 + Math.min(2, rise * 0.03)
     eye.fov = (portrait ? 71 : 61) - 10 * over + (reduced ? 0 : velocity * 0.22)
     eye.position.set(cx, heightM, cz)
-    eye.lookAt(x, y + 1.99 - down * 1.36 + look * (1.25 + boom * 0.24) + high * 0.052, z)
+    eye.lookAt(
+      x,
+      y + (ride.onFoot ? 1.63 : 1.99) - down * 1.36 + look * (1.25 + boom * 0.24) + high * 0.052,
+      z,
+    )
     ride.report(
-      { x: x + worldOrigin[0], z: z + worldOrigin[1], yaw: heading },
+      { x: x + worldOrigin[0], z: z + worldOrigin[1], yaw: ride.onFoot ? viewYaw : heading },
       bikeMotion.speed * 3.6,
     )
   }
@@ -429,70 +443,78 @@ export function createView(
         const wasMoving =
           bikeMotion.speed || bikeMotion.steering || Math.abs(bikeMotion.lean) > 0.001
         immunity = Math.max(0, immunity - dt)
-        if (spill) {
-          dirty = true
-          if (officer) {
-            // Keep the bike down until a new game. Use a separate clock for
-            // the officer so a slow renderer won't delay the restart screen.
-            const before = stopSeconds
-            stopSeconds += previous ? Math.min(0.6, (now - previous) / 1000) : 0
-            spill.age = Math.min(1.8, stopSeconds)
-            if (before < 1.3 && stopSeconds >= 1.3) ride.officerArrived()
-          } else spill.age += dt
-          if (!officer && spill.age >= 3.3) {
-            spill = undefined
-            ride.recovering = false
-            struckGoal = false
+        if (ride.onFoot) {
+          // A walker can strafe or step back without spinning the camera.
+          yaw = viewYaw = wrapAngle(yaw - turn * dt * 2.3)
+          advanceWalk(bikeMotion, dt, side, forward, yaw, !!ride.running, moveBike)
+          heading = bikeMotion.yaw
+          if (wasMoving || side || forward || turn) dirty = true
+        } else {
+          if (spill) {
+            dirty = true
+            if (officer) {
+              // Keep the bike down until a new game. Use a separate clock for
+              // the officer so a slow renderer won't delay the restart screen.
+              const before = stopSeconds
+              stopSeconds += previous ? Math.min(0.6, (now - previous) / 1000) : 0
+              spill.age = Math.min(1.8, stopSeconds)
+              if (before < 1.3 && stopSeconds >= 1.3) ride.officerArrived()
+            } else spill.age += dt
+            if (!officer && spill.age >= 3.3) {
+              spill = undefined
+              ride.recovering = false
+              struckGoal = false
+            }
+          } else advance(bikeMotion, dt, side, -forward, ride.brake, moveBike)
+          yaw = heading = bikeMotion.yaw
+          if (turn) {
+            orbit = wrapAngle(orbit - turn * dt * 2.3)
+            lookDelay = 0.35
           }
-        } else advance(bikeMotion, dt, side, -forward, ride.brake, moveBike)
-        yaw = heading = bikeMotion.yaw
-        if (turn) {
-          orbit = wrapAngle(orbit - turn * dt * 2.3)
-          lookDelay = 0.35
+          lookDelay = Math.max(0, lookDelay - dt)
+          if (!points.size && lookDelay <= 0 && (Math.abs(bikeMotion.speed) > 1 || side) && !turn) {
+            const damp = reduced ? 0 : Math.exp(-dt * 4.8)
+            orbit *= damp
+            look *= damp
+          }
+          const delta = wrapAngle(yaw - viewYaw)
+          viewYaw = wrapAngle(viewYaw + delta * (reduced ? 1 : 1 - Math.exp(-dt * 12)))
+          if (Math.abs(delta) < 0.001) viewYaw = yaw
+          // A narrow portrait camera can lose sight of the counter as we brake.
+          // Ease around the stopped bike, leaving the steering heading unchanged.
+          let framing = 0
+          if (
+            ride.handoff &&
+            !spill &&
+            !ride.lookBack &&
+            !forward &&
+            !side &&
+            !points.size &&
+            Math.abs(orbit) < 0.02 &&
+            !lookDelay
+          ) {
+            const [u, v] = destination()
+            const { curb, road, depth } = ride.handoff.site
+            const dx = curb[0] - road[0],
+              dz = curb[1] - road[1]
+            const offset = width < height ? (depth * 0.4) / Math.hypot(dx, dz) : 0
+            const angle = wrapAngle(Math.atan2(x - u - dx * offset, z - v - dz * offset) - viewYaw)
+            const proximity = Math.min(1, Math.max(0, (17 - Math.hypot(x - u, z - v)) / 8))
+            const slowing = Math.min(1, Math.max(0, (8 - Math.abs(bikeMotion.speed)) / 6))
+            if (Math.abs(angle) < 2.65)
+              framing = angle * proximity * slowing * (width < height ? 1 : 0.69)
+          }
+          if (Math.abs(framing - curbLook) > 0.001) {
+            curbLook += (framing - curbLook) * (reduced ? 1 : 1 - Math.exp(-dt * 6))
+            dirty = true
+          }
+          if (heldLook !== Number(!!ride.lookBack)) {
+            dirty = true
+            heldLook = Number(!!ride.lookBack)
+          }
+          if (wasMoving || side || forward || turn || Math.abs(delta) > 0.0001 || ride.brake)
+            dirty = true
         }
-        lookDelay = Math.max(0, lookDelay - dt)
-        if (!points.size && lookDelay <= 0 && (Math.abs(bikeMotion.speed) > 1 || side) && !turn) {
-          const damp = reduced ? 0 : Math.exp(-dt * 4.8)
-          orbit *= damp
-          look *= damp
-        }
-        const delta = wrapAngle(yaw - viewYaw)
-        viewYaw = wrapAngle(viewYaw + delta * (reduced ? 1 : 1 - Math.exp(-dt * 12)))
-        if (Math.abs(delta) < 0.001) viewYaw = yaw
-        // A narrow portrait camera can lose sight of the counter as we brake.
-        // Ease around the stopped bike, leaving the steering heading unchanged.
-        let framing = 0
-        if (
-          ride.handoff &&
-          !spill &&
-          !ride.lookBack &&
-          !forward &&
-          !side &&
-          !points.size &&
-          Math.abs(orbit) < 0.02 &&
-          !lookDelay
-        ) {
-          const [u, v] = destination()
-          const { curb, road, depth } = ride.handoff.site
-          const dx = curb[0] - road[0],
-            dz = curb[1] - road[1]
-          const offset = width < height ? (depth * 0.4) / Math.hypot(dx, dz) : 0
-          const angle = wrapAngle(Math.atan2(x - u - dx * offset, z - v - dz * offset) - viewYaw)
-          const proximity = Math.min(1, Math.max(0, (17 - Math.hypot(x - u, z - v)) / 8))
-          const slowing = Math.min(1, Math.max(0, (8 - Math.abs(bikeMotion.speed)) / 6))
-          if (Math.abs(angle) < 2.65)
-            framing = angle * proximity * slowing * (width < height ? 1 : 0.69)
-        }
-        if (Math.abs(framing - curbLook) > 0.001) {
-          curbLook += (framing - curbLook) * (reduced ? 1 : 1 - Math.exp(-dt * 6))
-          dirty = true
-        }
-        if (heldLook !== Number(!!ride.lookBack)) {
-          dirty = true
-          heldLook = Number(!!ride.lookBack)
-        }
-        if (wasMoving || side || forward || turn || Math.abs(delta) > 0.0001 || ride.brake)
-          dirty = true
       }
     } else if (walking && (side || forward || turn)) {
       yaw -= (turn + (bike ? side : 0)) * dt * 1.85
@@ -518,8 +540,12 @@ export function createView(
             loading = false
             retryAfter = performance.now() + 3000
             if (!disposed) {
-              dirty = true
-              wake()
+              clearTimeout(retryTimer)
+              retryTimer = setTimeout(() => {
+                retryAfter = 0
+                dirty = true
+                wake()
+              }, 3100)
             }
           })
       }
@@ -600,6 +626,7 @@ export function createView(
             hasGoal: !!ride.handoff && (!officer || struckGoal),
           }
         : undefined,
+      !!ride?.onFoot,
     )
     const ambient = animation?.update(
       elapsed,
@@ -626,7 +653,24 @@ export function createView(
     renderer.render(composite, camera)
     renderer.render(moving, camera)
     if (officer && stopSeconds >= 4 && !paused) ride?.finishStop()
-    else if (!paused) wake()
+    // A reduced-motion scene is static between gestures. Let the browser
+    // sleep until the next input, stream completion or resize.
+    else if (
+      !paused &&
+      (!ride ||
+        !state.paused ||
+        side ||
+        forward ||
+        turn ||
+        bikeMotion.speed ||
+        bikeMotion.steering ||
+        spill ||
+        ride.brake ||
+        ride.lookBack ||
+        Math.abs(bikeMotion.lean) > 0.001)
+    )
+      wake()
+    else previous = 0
   }
   function wake() {
     if (!request && !disposed) request = requestAnimationFrame(render)
@@ -678,9 +722,12 @@ export function createView(
     const [data, elevationAt, cover] = await Promise.all([district(next), elevation, land])
 
     if (disposed || token !== serial) return
+    if (data.partial && !data.features.some((f) => f.kind === 'building'))
+      throw new Error('District geometry unavailable')
     const field = relief(next, elevationAt)
     const nextPaths = streets(roads, next)
     clearThamelLanes(data.features, nextPaths)
+    data.features = fitStreets(data.features, nextPaths, next, ride ? entrances : [])
     const landAt = cover(next)
     data.features.push(
       ...fitBoundaries(data.details, data.features, nextPaths, next, ride ? entrances : []),
@@ -741,7 +788,9 @@ export function createView(
     if (!width || !height) resize()
     dirty = true
     cancelAnimationFrame(request)
+    previous = 0
     render(performance.now())
+    previous = 0
     return data.partial ? 'partial' : 'ready'
   }
   function subject() {
@@ -788,12 +837,19 @@ export function createView(
     moved = points.size > 1 ? 10 : 0
   }
   function adjust(factor: number, rotation = 0) {
-    if (officer) return
+    if (officer || ride?.paused || !Number.isFinite(factor)) return
     if (ride) {
+      if (zoom * factor < 0.05 && ride.overview && !spill) {
+        points.clear()
+        ride.overview()
+        return
+      }
       zoom = Math.max(0.05, Math.min(1.52, zoom * factor))
-      orbit = wrapAngle(orbit + rotation)
+      ride.cameraZoom?.(zoom)
+      if (ride.onFoot) yaw = viewYaw = wrapAngle(yaw + rotation)
+      else orbit = wrapAngle(orbit + rotation)
       lookDelay = 0.5
-      boom = 4.7 / zoom
+      boom = (ride.onFoot ? 3.65 : 4.7) / zoom
       dirty = true
       wake()
       return
@@ -823,7 +879,7 @@ export function createView(
     } else if (points.size === 1 && moved >= 5) {
       if (walking) {
         look = ride
-          ? Math.min(0.22, Math.max(-0.5, look + dy * 0.003))
+          ? Math.min(0.48, Math.max(-0.5, look + dy * 0.003))
           : Math.min(0.9, Math.max(-0.9, look + dy * 0.004))
         adjust(1, -dx * 0.006)
       } else pan(dx, dy)
@@ -885,10 +941,12 @@ export function createView(
       if (ride) {
         orbit = 0
         zoom = 1
-        boom = 4.7
+        boom = ride.onFoot ? 3.65 : 4.7
+        if (ride.onFoot) yaw = heading
         viewYaw = yaw
+        ride.cameraZoom?.(zoom)
       } else yaw = heading = Math.atan2(x - u, z - v)
-      look = 0
+      look = ride?.onFoot ? (ride.initialLook ?? 0) : 0
       dirty = true
       wake()
     },
@@ -904,6 +962,7 @@ export function createView(
     dispose() {
       clearTimeout(tap)
       disposed = true
+      clearTimeout(retryTimer)
       cancelAnimationFrame(request)
       events.abort()
       observer.disconnect()

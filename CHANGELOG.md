@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Explore starts on foot, with a running toggle on touchscreens and Shift on keyboards. Switch to the bike off duty. Bike steering straightens faster, and hard turns cap speed.
+- Zoom past the rooftops to browse the whole city. Return to street level without moving the character.
+- Added a Pashupatinath starting point, gilded sanctuary, riverside galleries, ghats, shrines and bridges. Restored missing river sections.
+- Added street dogs, timed traffic lights and more utility poles and cables. Narrow lanes meet building edges, and vehicle size and turning clearance determine which lanes carry traffic.
+- Reused decoded map tiles and terrain samples, bounded network waits and fixed district worker cancellation. Retry a lost 3D view without starting over.
+
 - Pedestrians stay on footpaths, shared gallis and plazas, and wait at zebra crossings for approaching traffic. Vehicles yield at occupied crossings.
 - Added recorded Kathmandu Valley traffic, footsteps and a Basantapur horn, plus an independent street volume slider. Removed automatic horn bursts from background traffic.
 - Updated taxis, vans, buses, tempos and bikes. Added curved curbs, repairs, surface cracks, utility covers and puddles with reflections.

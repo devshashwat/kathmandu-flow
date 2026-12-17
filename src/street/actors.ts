@@ -1,6 +1,7 @@
 import { collapse } from './impact'
 import {
   Group,
+  type Object3D,
   Mesh,
   MeshLambertMaterial,
   MeshBasicMaterial,
@@ -18,7 +19,7 @@ const ink = '#201e24',
   skin = '#b7714f',
   white = '#fff2d9'
 function piece(
-  parent: Group,
+  parent: Object3D,
   color: string,
   x: number,
   y: number,
@@ -77,7 +78,7 @@ function person(id: number, tint: string, role?: 'seller' | 'recipient') {
   const root = new Group(),
     body = new Group()
   root.add(body)
-  const shirt = ['#ef611b', '#216272', '#7e2336', tint][id],
+  const shirt = ['#22606a', '#216272', '#7e2336', tint][id],
     pants = id === 1 ? '#284261' : '#373443'
   const arms: Group[] = [],
     legs: Group[] = [],
@@ -118,6 +119,27 @@ function person(id: number, tint: string, role?: 'seller' | 'recipient') {
     leg.add(calf)
     piece(calf, pants, 0, -0.19, 0, 0.18, 0.4, 0.193, 'tube')
     piece(calf, id === 1 ? white : ink, 0, -0.39, -0.042, 0.195, 0.14, 0.32, 'round')
+  }
+  if (id === 0) {
+    // Sujan's teal windbreaker, rolled cuffs, canvas backpack and trainers.
+    piece(body, '#183e49', 0, 1.425, 0.06, 0.41, 0.105, 0.31, 'round')
+    piece(body, '#cf793d', 0, 1.14, 0.18, 0.365, 0.47, 0.205, 'tube')
+    piece(body, '#de914f', 0, 1.345, 0.18, 0.36, 0.15, 0.205, 'round')
+    piece(body, '#a4502e', 0, 1.016, 0.27, 0.284, 0.17, 0.085)
+    piece(body, '#693d2c', 0, 1.1, 0.314, 0.283, 0.02, 0.014)
+    piece(body, '#f4cf95', 0, 1.234, 0.285, 0.075, 0.067, 0.015).rotation.z = 0.785
+    piece(body, '#9ab3ad', 0, 1.106, -0.158, 0.014, 0.566, 0.012)
+    piece(head, ink, -0.034, 0.167, -0.105, 0.327, 0.165, 0.199, 'round').rotation.z = 0.18
+    piece(head, '#a85e40', 0, -0.055, -0.167, 0.05, 0.064, 0.052, 'round')
+    piece(head, '#6e3932', 0, -0.112, -0.147, 0.075, 0.012, 0.012)
+    for (const [i, s] of [-1, 1].entries()) {
+      piece(head, skin, s * 0.168, -0.02, 0, 0.055, 0.09, 0.071, 'round')
+      piece(head, ink, s * 0.073, 0.052, -0.153, 0.074, 0.015, 0.018)
+      piece(body, '#583e34', s * 0.15, 1.245, -0.12, 0.048, 0.388, 0.043).rotation.z = -s * 0.16
+      piece(body, '#583e34', s * 0.178, 1.416, 0, 0.05, 0.055, 0.247)
+      piece(forearms[i], '#154456', 0, -0.21, 0, 0.132, 0.056, 0.146, 'tube')
+      piece(legs[i].children[1], '#e7e0ce', 0, -0.438, -0.042, 0.194, 0.045, 0.313, 'round')
+    }
   }
   if (role) {
     wrist.position.y = -0.259
@@ -174,8 +196,9 @@ function person(id: number, tint: string, role?: 'seller' | 'recipient') {
       bun.visible = unit % 2 === 1
       body.scale.y = 0.94 + (unit % 7) * 0.017
     },
-    pose: (phase: number, walking: boolean, near = false, dt = 0, down = 0) => {
-      const swing = walking ? Math.sin(phase) * 0.62 : 0
+    pose: (phase: number, walking: boolean, near = false, dt = 0, down = 0, pace = 0) => {
+      const run = Math.min(1, Math.max(0, (pace - 2.2) / 3))
+      const swing = walking ? Math.sin(phase) * (0.62 + run * 0.19) : 0
       body.position.y = Math.abs(swing) * 0.065
       legs.forEach((leg, i) => {
         leg.rotation.x = i ? swing : -swing
@@ -185,6 +208,18 @@ function person(id: number, tint: string, role?: 'seller' | 'recipient') {
         arms[i].rotation.x = -leg.rotation.x * 0.77
         arms[i].rotation.z = near && i ? 2.45 + 0.23 * Math.sin(phase) : 0
       })
+      if (id === 0) {
+        body.rotation.x = -run * 0.128
+        body.rotation.y = swing * 0.108
+        body.position.y += run * 0.057 * Math.abs(swing)
+        head.rotation.y = -body.rotation.y
+        head.rotation.x = run * 0.08
+        forearms.forEach((arm, i) => {
+          arms[i].rotation.x -= 0.1 + run * 0.52
+          arm.rotation.x = 0.26 + run * 0.94
+          legs[i].children[1].rotation.x *= 1 + run
+        })
+      }
       if (!role) return
       const seller = role === 'seller'
       // Look up from the screen and raise the free hand as the rider arrives.
@@ -303,6 +338,8 @@ export function actors(id: number, stop: Stop) {
   const group = new Group()
   if (dispatch) group.add(dispatch.root)
   group.add(hero.root, npc.root)
+  const walker = id === 0 ? person(0, ink) : undefined
+  if (walker) group.add(walker.root)
   const cafe = id === 1 ? storefront(stop.name) : undefined
   if (cafe) group.add(cafe)
   let phase = 0
@@ -320,7 +357,20 @@ export function actors(id: number, stop: Stop) {
       time: number,
       picked: boolean,
       ride?: RiderPose,
+      onFoot = false,
     ) {
+      if (walker && dispatch) {
+        hero.root.visible = !onFoot
+        walker.root.visible = onFoot
+        if (onFoot) {
+          npc.root.visible = dispatch.root.visible = false
+          walker.root.position.set(x, ground(x, z) + 0.12, z)
+          walker.root.rotation.y = angle
+          phase += dt * speed * (speed > 3 ? 2.26 : 3.67)
+          walker.pose(phase, speed > 0.01, false, dt, 0, speed)
+          return
+        }
+      }
       const h = ground(x, z) + ('update' in hero ? 0.11 : 0.18)
       hero.root.position.set(x, h, z)
       hero.root.rotation.y = angle
