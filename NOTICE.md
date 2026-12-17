@@ -302,3 +302,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ```
+
+## Nepali game dialogue
+
+The seven synthesized voice clips use [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). See [voice credits and translations](docs/VOICE_CREDITS.md) for attribution.
