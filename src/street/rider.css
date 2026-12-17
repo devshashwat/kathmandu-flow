@@ -1249,3 +1249,33 @@
     }
   }
 }
+.ride-world .restore-sound {
+  position: absolute;
+  right: var(--right);
+  top: calc(var(--top) + 115px);
+}
+.rider-sheet .audio-check {
+  justify-content: center;
+  margin: 0 0 18px;
+}
+.rider-sheet .audio-check small {
+  text-align: center;
+  line-height: 1.12;
+}
+@media (max-width: 370px) {
+  .ride-world .wallet-row .trophy {
+    display: none;
+  }
+}
+@media (max-width: 700px) and (orientation: portrait) {
+  .ride-world .restore-sound {
+    top: auto;
+    bottom: calc(var(--bottom) + 272px);
+  }
+}
+
+@media (max-width: 700px) and (orientation: portrait) {
+  .ride-hud:has(.ride-action) .street-address {
+    display: none;
+  }
+}

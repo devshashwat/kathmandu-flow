@@ -1,5 +1,6 @@
+import type { Site } from './deliverySites'
 import { kiosk, vendorSites } from './market'
-import { applyFacadeUV, paving } from './facades'
+import { applyFacadeUV, asphalt, facadeUV, paving } from './facades'
 import { dry, type Cover } from './cover'
 import { landmarks, replacesBuilding } from './landmarks'
 import { planting, shrub } from './vegetation'
@@ -116,7 +117,13 @@ function streetDetail(
     sections(a, end, 6, (p, q, l) => {
       const [x, z] = interpolate(p, q, 0.5),
         near = Math.hypot(x, z) < 128
-      b.strip(p, q, w, 0.09, '#585758')
+      if (near) {
+        const lane = w / laneCount
+        for (let j = 0; j < laneCount; j++) {
+          b.strip(p, q, lane, 0.09, 'white', (j + 0.5) * lane - w / 2)
+          facadeUV(b, asphalt)
+        }
+      } else b.strip(p, q, w, 0.09, '#585758')
       for (const side of [-1, 1]) {
         const g = side * (w / 2 + 0.98)
         const sx = x - Math.sin(angle) * g,
@@ -193,6 +200,18 @@ function streetDetail(
     if (!durbar) {
       if (prev) wires(b, prev, [x, z])
       prev = [x, z]
+      if (Math.hypot(x, z) < 105) {
+        // Telecom splice box, cable loop and mounting strap.
+        b.box(x, 4.42, z, 0.27, 0.48, 0.32, '#424846', angle)
+        b.box(x, 4.34, z, 0.29, 0.048, 0.34, '#8a8476', angle)
+        const loop = (i: number, r: number): [number, number, number] => {
+          const t = (i * Math.PI) / 6
+          const d = 0.32 + r * Math.cos(t)
+          return [x + Math.cos(angle) * d, 5.13 + r * Math.sin(t) * 1.16, z + Math.sin(angle) * d]
+        }
+        for (let i = 0; i < 12; i++)
+          b.quad(loop(i, 0.31), loop(i, 0.255), loop(i + 1, 0.255), loop(i + 1, 0.31), '#2d2b2a')
+      }
       for (const h of [7.36, 6.84, 6.37]) b.box(x, h, z, 0.17, 0.1, 0.45, '#434644', angle)
       if (d % 2 === 0) continue
     }
@@ -232,7 +251,7 @@ function streetDetail(
   for (let d = 6; d < length - 9; d += 3) {
     const { x, z, angle } = at(d + 1.5, w / 2 + 2.05)
     if (Math.hypot(x, z) > 215) continue
-    if (!junction([x, z])) {
+    if (!junction([x, z]) && !plants.occupied(x, z)) {
       b.box(x, 0.23, z, 3.04, 0.46, 0.32, '#b3997c', angle)
       for (const y of [0.55, 1.18]) b.box(x, y, z, 3.04, 0.07, 0.073, '#3c4547', angle)
       const p = at(d, w / 2 + 2.05)
@@ -266,6 +285,7 @@ export function districtModel(
   origin: Point,
   paths: Street[],
   cover: Cover = dry,
+  entrances: Site[] = [],
 ) {
   const b = new Batch()
   const pond = local([85.3153, 27.7078], origin)
@@ -274,6 +294,28 @@ export function districtModel(
   causeway(b, pond)
   const plants = planting(b, features, paths, origin)
   for (const site of vendorSites(features, paths, origin, plants.occupied)) kiosk(b, site)
+  // Keep a gap in hedges, trees, railings and lamp posts along the path
+  // from each sidewalk to the counter or residential gate.
+  const ox = (origin[0] - 85.32) * 98625,
+    oz = (27.71 - origin[1]) * 110810
+  for (const {
+    curb: [x, z],
+    road: [u, v],
+    depth,
+  } of entrances) {
+    const a = x - ox,
+      b = z - oz
+    if (Math.abs(a) > 330 || Math.abs(b) > 330) continue
+    const f = depth / Math.hypot(x - u, z - v)
+    plants.reserve(
+      [
+        [a, b],
+        [a + (x - u) * f, b + (z - v) * f],
+      ],
+      2.9,
+      false,
+    )
+  }
   for (const path of paths) streetDetail(b, path, paths, plants)
   if (Math.hypot(...pond) < 425) {
     const random = rng(984)

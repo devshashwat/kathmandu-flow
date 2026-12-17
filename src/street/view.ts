@@ -1,3 +1,5 @@
+import { entrances } from './deliverySites'
+import { streetFronts } from './curbs'
 import { consequence, collapse, type Spill, type Hit } from './impact'
 import { streetBlocks } from './blocks'
 import { actors } from './actors'
@@ -75,7 +77,8 @@ export function createView(
   let colliders = walls([])
   const guide = ride ? roadGuide() : undefined
   let worldOrigin: Point = [0, 0]
-  let orbit = 0,
+  let curbLook = 0,
+    orbit = 0,
     boom = 4.8,
     viewYaw = 0,
     heldLook = 0,
@@ -93,6 +96,7 @@ export function createView(
   renderer.autoClear = false
   const city = new Scene(),
     moving = new Scene()
+  const fronts = ride ? streetFronts(city) : undefined
   const cast = game ? actors(game.id, game.stop) : undefined
   if (cast) moving.add(cast.group)
   if (guide) moving.add(guide.mesh)
@@ -231,7 +235,7 @@ export function createView(
     ride.recovering = false
     struckGoal = false
     immunity = 0.35
-    side = forward = turn = orbit = look = heldLook = 0
+    curbLook = side = forward = turn = orbit = look = heldLook = 0
     viewYaw = heading = yaw = position.yaw
     Object.assign(bikeMotion, atRest(yaw))
     x = position.x - worldOrigin[0]
@@ -255,7 +259,7 @@ export function createView(
         impact(body.kind, (x - body.x) * Math.cos(yaw) - (z - body.z) * Math.sin(yaw), body.hit)
         return false
       }
-      if (ride.goal) {
+      if (ride.handoff) {
         const [u, v] = destination()
         if (Math.hypot(nextX - u, nextZ - v) < 1.04 && (u - x) * dx + (v - z) * dz > 0) {
           impact('pedestrian', 1, () => {
@@ -275,6 +279,7 @@ export function createView(
         south > (27.71 - 27.6671) * 110810
       )
         return false
+      if (fronts?.blocked(u, v) && !fronts.blocked(x, z)) return false
       return !colliders.blocked(u, v) || colliders.blocked(x, z)
     }
     // Try rolling along a wall before stopping a glancing impact.
@@ -295,7 +300,7 @@ export function createView(
     const portrait = width < height
     const down = spill ? collapse(spill.age) : 0
     const desired = (4.7 + down * 1.2 + (reduced ? 0 : velocity * 0.027)) / zoom
-    const a = viewYaw + orbit + (ride.lookBack ? Math.PI : 0)
+    const a = viewYaw + orbit + curbLook + (ride.lookBack ? Math.PI : 0)
     const limit = colliders.cameraRange(x, z, a, desired)
     boom = Math.min(limit, boom + (limit - boom) * (1 - Math.exp(-dt * 6.5)))
     const cx = x + boom * Math.sin(a),
@@ -416,6 +421,34 @@ export function createView(
         const delta = wrapAngle(yaw - viewYaw)
         viewYaw = wrapAngle(viewYaw + delta * (reduced ? 1 : 1 - Math.exp(-dt * 12)))
         if (Math.abs(delta) < 0.001) viewYaw = yaw
+        // A narrow portrait camera can lose sight of the counter as we brake.
+        // Ease around the stopped bike, leaving the steering heading unchanged.
+        let framing = 0
+        if (
+          ride.handoff &&
+          !spill &&
+          !ride.lookBack &&
+          !forward &&
+          !side &&
+          !points.size &&
+          Math.abs(orbit) < 0.02 &&
+          !lookDelay
+        ) {
+          const [u, v] = destination()
+          const { curb, road, depth } = ride.handoff.site
+          const dx = curb[0] - road[0],
+            dz = curb[1] - road[1]
+          const offset = width < height ? (depth * 0.4) / Math.hypot(dx, dz) : 0
+          const angle = wrapAngle(Math.atan2(x - u - dx * offset, z - v - dz * offset) - viewYaw)
+          const proximity = Math.min(1, Math.max(0, (17 - Math.hypot(x - u, z - v)) / 8))
+          const slowing = Math.min(1, Math.max(0, (8 - Math.abs(bikeMotion.speed)) / 6))
+          if (Math.abs(angle) < 2.65)
+            framing = angle * proximity * slowing * (width < height ? 1 : 0.69)
+        }
+        if (Math.abs(framing - curbLook) > 0.001) {
+          curbLook += (framing - curbLook) * (reduced ? 1 : 1 - Math.exp(-dt * 6))
+          dirty = true
+        }
         if (heldLook !== Number(!!ride.lookBack)) {
           dirty = true
           heldLook = Number(!!ride.lookBack)
@@ -456,6 +489,7 @@ export function createView(
       camera.aspect = width / height
       if (ride) {
         rideCamera(y, dt)
+        fronts?.update(x, z, worldOrigin, ground, ride.handoff)
         guide?.update(ride.route, ride.goal, worldOrigin, ground)
       } else if (game) {
         const r = bike ? 5 : 3.65
@@ -518,8 +552,10 @@ export function createView(
             spill,
             struckGoal,
             lean: bikeMotion.lean,
+            steering: bikeMotion.steering,
+            variant: ride.handoff?.variant,
             brake: bikeMotion.braking,
-            hasGoal: !!ride.goal,
+            hasGoal: !!ride.handoff,
           }
         : undefined,
     )
@@ -588,7 +624,10 @@ export function createView(
     const incoming =
       streamed ??
       streetBlocks(
-        drape(districtModel(data.features, next, nextPaths, landAt), field.ground),
+        drape(
+          districtModel(data.features, next, nextPaths, landAt, ride ? entrances : []),
+          field.ground,
+        ),
         material,
         !!game,
       )
@@ -795,6 +834,7 @@ export function createView(
       removeMotion()
       terrain?.forEach((part) => part.geometry.dispose())
       stream?.stop()
+      fronts?.dispose()
       guide?.dispose()
       cast?.dispose()
       valley.dispose()

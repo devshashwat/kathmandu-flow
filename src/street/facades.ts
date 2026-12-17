@@ -3,17 +3,39 @@ import { rng, type Batch } from './geometry'
 
 // Every cell depicts a floor-height bay. Other district meshes sample the white
 // cell at (0,0), keeping the whole district in a single draw.
-const roofMaps = new WeakMap<Batch, number[]>()
+const vertexUVs = new WeakMap<Batch, number[]>()
 const uv = new WeakMap<Batch, number[]>()
 export function facadeUV(b: Batch, tile: number, reverse = false) {
   let entries = uv.get(b)
   if (!entries) uv.set(b, (entries = []))
   entries.push(b.positions.length / 3 - 4, tile, +reverse)
 }
+// Slice a bay into the front wall, door recess and projecting signs. All use
+// the same atlas cell, including its asynchronously typeset Nepali text.
+export function facadeSlice(
+  b: Batch,
+  tile: number,
+  left: number,
+  top: number,
+  right: number,
+  bottom: number,
+  reverse = false,
+) {
+  let entries = vertexUVs.get(b)
+  if (!entries) vertexUVs.set(b, (entries = []))
+  const start = b.positions.length / 3 - 4
+  const u = (tile % 8) * 8192 + 256
+  const v = (7 - (tile >> 3)) * 8192 + 7936
+  const a = u + 32 * (reverse ? 240 - left : left)
+  const c = u + 32 * (reverse ? 240 - right : right)
+  const low = v - 32 * bottom,
+    high = v - 32 * top
+  entries.push(start, a, low, start + 1, c, low, start + 2, c, high, start + 3, a, high)
+}
 // A separate mapping for irregular flat roofs preserves their OSM boundary.
 export function roofUV(b: Batch, count: number, tile: number, angle: number) {
-  let entries = roofMaps.get(b)
-  if (!entries) roofMaps.set(b, (entries = []))
+  let entries = vertexUVs.get(b)
+  if (!entries) vertexUVs.set(b, (entries = []))
   const start = b.positions.length / 3 - count
   let minX = Infinity,
     minZ = Infinity,
@@ -54,7 +76,7 @@ export function applyFacadeUV(b: Batch, g: BufferGeometry) {
       right = entries[i + 2] ? u : u + 7680
     coords.set([left, v, right, v, right, v + 7680, left, v + 7680], start)
   }
-  const roofs = roofMaps.get(b) ?? []
+  const roofs = vertexUVs.get(b) ?? []
   for (let i = 0; i < roofs.length; i += 3) {
     coords[roofs[i] * 2] = roofs[i + 1]
     coords[roofs[i] * 2 + 1] = roofs[i + 2]
@@ -67,6 +89,7 @@ export function applyFacadeUV(b: Batch, g: BufferGeometry) {
 // the facade atlas keeps pavements and walls in the same district draw calls.
 export const paving = { brick: 40, stone: 41, block: 42 }
 export const cartLabel = 43
+export const asphalt = 63
 
 export const plaster = ['#b86349', '#f1d8ae', '#9ecbc5', '#e4a991', '#80a0ae', '#f6eddd']
 export const shopColors = [
@@ -162,8 +185,14 @@ export function createFacadeAtlas() {
         if (brick && !door) {
           c.save()
           c.beginPath()
-          c.rect(a, y + 6, width, h - 11)
+          // Arched timbers and fine woven lattice on Newar windows.
+          const radius = k % 2 ? width * 0.48 : 2
+          c.roundRect(a, y + 6, width, h - 11, [radius, radius, 0, 0])
+          c.strokeStyle = '#a36c48'
+          c.lineWidth = 3
+          c.stroke()
           c.clip()
+          rect(a, y + 6, width, h - 11, '#1b1513')
           c.strokeStyle = '#835039'
           c.lineWidth = 2
           c.beginPath()
@@ -196,21 +225,95 @@ export function createFacadeAtlas() {
       rect(x - 14, y - 9, w + 28, 8, trim)
       rect(x - 11, y + h + 3, w + 22, 8, trim)
       fade(x - 11, y + h + 11, w + 22, 18, shadow)
-      if (brick) for (let a = x - 10; a < x + w + 9; a += 8) rect(a, y - 8, 4, 5, '#b4714d')
+      if (brick) {
+        for (const lintel of [y - 9, y + h + 2]) {
+          rect(x - 11, lintel, w + 22, 9, '#42251b')
+          rect(x - 11, lintel, w + 22, 1, '#bd825d')
+          for (let a = x - 8; a < x + w + 9; a += 8) rect(a, lintel + 2, 4, 5, '#925537')
+        }
+        for (const post of [x - 8, x + w]) {
+          rect(post, y, 8, h, '#502d20')
+          rect(post + 1, y, 1, h, '#bc7a4d')
+          for (const sill of [y, y + h - 12]) rect(post - 2, sill, 12, 10, '#854b2e')
+        }
+      }
     }
+  // Shop interiors share a single texture, including the display lights.
+  function oval(x: number, y: number, w: number, h: number, color: string) {
+    c.fillStyle = color
+    c.beginPath()
+    c.ellipse(x, y, w, h, 0, 0, Math.PI * 2)
+    c.fill()
+  }
+  function foodCounter(x: number, kind: number) {
+    rect(x, 89, 73, 126, '#773d27')
+    for (let d = 0; d < 73; d += 6) rect(x + d, 89, 1, 126, '#28130d6b')
+    fade(x, 88, 73, 38, '#ffe1a763')
+    rect(x, 151, 73, 3, '#d59a5a')
+    rect(x, 154, 73, 5, '#311911')
+    fade(x, 159, 73, 27, '#2c160e99')
+    rect(x + 34, 82, 2, 24, iron)
+    oval(x + 35, 107, 9, 5, '#ffc476')
+    oval(x + 35, 109, 7, 2, '#fff5c0')
+    if (kind === 4) {
+      for (let i = 0; i < 4; i++) {
+        rect(x + 9, 145 - i * 7, 38, 6, '#a09c96')
+        rect(x + 15, 145 - i * 7, 5, 6, '#e3dacc')
+      }
+      oval(x + 28, 122, 19, 4, '#c6c2ba')
+      rect(x + 25, 115, 6, 4, iron)
+      rect(x + 51, 133, 9, 18, '#bb3425')
+    } else if (kind === 3) {
+      for (const y of [132, 151]) {
+        rect(x, y - 2, 73, 2, '#eed894')
+        for (let j = 0; j < 4; j++) {
+          const center = x + 10 + j * 17
+          oval(center, y - 6, 7, 5, '#de8c3c')
+          rect(center - 3, y - 10, 6, 2, '#ffc17f')
+        }
+      }
+    } else {
+      rect(x + 9, 128, 30, 23, '#252521')
+      rect(x + 9, 128, 30, 6, '#c99962')
+      for (let j = 0; j < 3; j++) {
+        rect(x + 43 + j * 9, 142, 7, 9, '#ffebbf')
+        rect(x + 43 + j * 9, 141, 7, 2, '#d3924e')
+      }
+    }
+  }
   for (let i = 0; i < 8; i++) {
     cell(48 + i)
     rect(-8, -8, 256, 256, '#977f67')
     rect(8, 62, 224, 168, '#211d1b')
     if (i === 5) {
-      for (let j = 0; j < 24; j++) {
+      // A partially raised corrugated shutter with hanging shawls behind it.
+      for (let j = 0; j < 19; j++) {
+        const x = 13 + j * 11.3
+        rect(
+          x,
+          119,
+          10,
+          93 + r() * 13,
+          ['#ab3f38', '#b9a375', '#326c72', '#912b41', '#3e6184'][j % 5],
+        )
+        rect(x + 1, 123, 3, 87, '#ffefd333')
+        rect(x + 7, 122, 3, 88, '#1510124d')
+        rect(x, 198, 10, 3, '#f4c987')
+      }
+      for (let j = 0; j < 10; j++) {
         rect(10, 65 + j * 7, 220, 6, '#637b88')
         rect(10, 65 + j * 7, 220, 2, '#91a0a5')
       }
+      rect(10, 134, 220, 6, '#303b43')
+      fade(10, 140, 220, 25, '#191210cc')
     } else {
       rect(12, 72, 216, 23, '#dba25f')
       for (let j = 0; j < 3; j++) rect(22 + j * 75, 80, 43, 6, '#fff8e3')
       for (const x of [14, 153]) {
+        if (i === 0 || i === 3 || i === 4 || i === 7) {
+          foodCounter(x, i)
+          continue
+        }
         for (let y = 115; y <= 215; y += 25) {
           rect(x, y, 73, 4, '#997350')
           for (let a = x; a < x + 66; a += 7)
@@ -223,7 +326,11 @@ export function createFacadeAtlas() {
             )
         }
       }
-      rect(11, 68, 218, 158, '#6995ac32')
+      if (i === 1) {
+        rect(110, 123, 18, 52, '#3fba6e')
+        rect(93, 140, 52, 18, '#3fba6e')
+      }
+      rect(11, 68, 218, 158, '#6995ac23')
       for (const x of [10, 87, 150, 226]) rect(x, 64, 4, 165, '#ccc9b9')
       rect(140, 139, 4, 35, '#efc477')
     }
@@ -273,7 +380,20 @@ export function createFacadeAtlas() {
         c.translate(240, 0)
         c.rotate(Math.PI / 2)
       }
-    } else if (tile === 59 || tile === 63) {
+    } else if (tile === asphalt) {
+      // One traffic lane. Rubber darkens the wheel tracks and dust collects
+      // outside them. Broad colour variation comes from the world-space shader.
+      const lane = c.createLinearGradient(0, 0, 240, 0)
+      const colors = ['#655f59', '#585758', '#4e4d4f', '#5b5959', '#4e4d4f', '#585758', '#655f59']
+      for (const [i, offset] of [0, 0.15, 0.29, 0.5, 0.71, 0.85, 1].entries())
+        lane.addColorStop(offset, colors[i])
+      c.fillStyle = lane
+      c.fillRect(-8, -8, 256, 256)
+      for (let i = 0; i < 3900; i++) {
+        const x = r() * 240
+        rect(x, r() * 240, 1 + r() * 2, 1 + r() * 2, r() < 0.5 ? '#211b163b' : '#fff0d321')
+      }
+    } else if (tile === 59) {
       for (let y = 0; y < 240; y += 15)
         for (let x = 0; x < 240; x += 9) {
           rect(x, y, 8, 14, r() > 0.5 ? '#68302c48' : '#f98d612d')

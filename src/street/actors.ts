@@ -11,7 +11,7 @@ import {
   CanvasTexture,
   SRGBColorSpace,
 } from 'three'
-import { motorbike, type RiderPose } from './motorbike'
+import { motorbike, Parts, type RiderPose } from './motorbike'
 import type { Stop } from './stories'
 import type { Ground } from './relief'
 const ink = '#201e24',
@@ -41,21 +41,60 @@ function piece(
   parent.add(mesh)
   return mesh
 }
-function person(id: number, tint: string) {
+// Each prop is a single rigid mesh attached to the wrist. Local forward is -Z.
+function handoffProps(seller: boolean, body: Group, head: Group, wrist: Group) {
+  const uniform = new Parts(),
+    item = new Parts()
+  if (seller) {
+    uniform.box('#344040', [0, 1.053, -0.159], [0.382, 0.57, 0.032], 0.008)
+    uniform.box('#506060', [0, 0.911, -0.182], [0.22, 0.143, 0.012])
+    uniform.box(white, [0, 1.186, -0.18], [0.139, 0.063, 0.011])
+    for (const side of [-1, 1]) {
+      uniform.rod('#344040', [0.119 * side, 1.31, -0.158], [0.108 * side, 1.433, -0.057], 0.022)
+      item.rod('#97531f', [0.082 * side, -0.112, 0], [0.04 * side, -0.034, 0], 0.011)
+    }
+    const cap = new Parts()
+    cap.oval('#f4ebd8', [0, 0.139, 0.015], [0.394, 0.258, 0.407])
+    cap.oval('#ae3f24', [0, 0.101, -0.165], [0.351, 0.039, 0.249])
+    head.add(cap.mesh())
+    item.rod('#97531f', [-0.041, -0.034, 0], [0.041, -0.034, 0], 0.013)
+    item.box('#e0a356', [0, -0.255, 0], [0.31, 0.297, 0.197], 0.009)
+    item.box('#b76e34', [0, -0.129, 0], [0.321, 0.042, 0.209])
+    item.oval('#b73321', [0, -0.243, -0.098], [0.118, 0.118, 0.016])
+    item.box(white, [0, -0.238, -0.109], [0.081, 0.019, 0.008])
+  } else {
+    uniform.box('#e4d7b0', [0, 1.112, -0.159], [0.014, 0.528, 0.014])
+    uniform.oval('#373443', [0, 1.395, 0.067], [0.45, 0.152, 0.308])
+    item.box(ink, [0.024, 0.053, -0.023], [0.107, 0.192, 0.023], 0.01)
+    item.box('#9cdcff', [0.024, 0.06, -0.01], [0.095, 0.165, 0.004])
+    item.oval('#647988', [-0.006, 0.121, -0.036], [0.026, 0.026, 0.005])
+  }
+  body.add(uniform.mesh())
+  wrist.add(item.mesh())
+}
+
+function person(id: number, tint: string, role?: 'seller' | 'recipient') {
   const root = new Group(),
     body = new Group()
   root.add(body)
   const shirt = ['#ef611b', '#216272', '#7e2336', tint][id],
     pants = id === 1 ? '#284261' : '#373443'
   const arms: Group[] = [],
-    legs: Group[] = []
-  piece(body, shirt, 0, 1.09, 0, 0.48, 0.63, 0.31, 'tube')
-  piece(body, shirt, 0, 1.34, 0, 0.5, 0.24, 0.32, 'round')
+    legs: Group[] = [],
+    forearms: Group[] = []
+  const head = new Group(),
+    wrist = new Group()
+  head.position.y = 1.63
+  body.add(head)
+  const jacket = [
+    piece(body, shirt, 0, 1.09, 0, 0.48, 0.63, 0.31, 'tube'),
+    piece(body, shirt, 0, 1.34, 0, 0.5, 0.24, 0.32, 'round'),
+  ]
   piece(body, skin, 0, 1.45, 0, 0.16, 0.21, 0.17, 'tube')
-  piece(body, skin, 0, 1.63, 0, 0.34, 0.42, 0.35, 'round')
-  piece(body, id === 2 ? '#c2bbb1' : ink, 0, 1.72, 0.036, 0.37, 0.3, 0.36, 'round')
+  piece(head, skin, 0, 0, 0, 0.34, 0.42, 0.35, 'round')
+  piece(head, id === 2 ? '#c2bbb1' : ink, 0, 0.09, 0.036, 0.37, 0.3, 0.36, 'round')
   for (const s of [-1, 1]) {
-    piece(body, ink, s * 0.071, 1.64, -0.16, 0.035, 0.034, 0.024, 'round')
+    piece(head, ink, s * 0.071, 0.01, -0.16, 0.035, 0.034, 0.024, 'round')
     const arm = new Group(),
       leg = new Group()
     arms.push(arm)
@@ -63,14 +102,28 @@ function person(id: number, tint: string) {
     body.add(arm, leg)
     arm.position.set(s * 0.263, 1.34, 0)
     leg.position.set(s * 0.117, 0.85, 0)
-    piece(arm, id === 2 ? white : shirt, 0, -0.24, 0, 0.146, 0.56, 0.16, 'tube')
-    piece(arm, skin, 0, -0.54, 0, 0.115, 0.175, 0.12, 'round')
+    const forearm = new Group()
+    forearms.push(forearm)
+    forearm.position.y = -0.286
+    arm.add(forearm)
+    const sleeve = id === 2 ? white : shirt
+    jacket.push(
+      piece(arm, sleeve, 0, -0.127, 0, 0.147, 0.346, 0.157, 'tube'),
+      piece(forearm, role === 'seller' ? skin : sleeve, 0, -0.098, 0, 0.126, 0.257, 0.136, 'tube'),
+    )
+    piece(forearm, skin, 0, -0.259, 0, 0.106, 0.148, 0.103, 'round')
     piece(leg, pants, 0, -0.185, 0, 0.21, 0.44, 0.24, 'tube')
     const calf = new Group()
     calf.position.y = -0.39
     leg.add(calf)
     piece(calf, pants, 0, -0.19, 0, 0.18, 0.4, 0.193, 'tube')
     piece(calf, id === 1 ? white : ink, 0, -0.39, -0.042, 0.195, 0.14, 0.32, 'round')
+  }
+  if (role) {
+    wrist.position.y = -0.259
+    forearms[0].add(wrist)
+    handoffProps(role === 'seller', body, head, wrist)
+    piece(head, '#744733', 0, -0.069, -0.151, 0.064, 0.015, 0.019)
   }
   if (id === 1) {
     piece(body, ink, 0, 1.58, 0.16, 0.31, 0.48, 0.19, 'round')
@@ -100,13 +153,28 @@ function person(id: number, tint: string) {
     new CylinderGeometry(0.42, 0.42, 0.01, 20),
     new MeshBasicMaterial({ color: 0x1a1721, transparent: true, opacity: 0.35 }),
   )
+  // Reuse the rig for different households. A house keeps its look on return.
+  const bun =
+    role === 'recipient'
+      ? piece(head, ink, 0, 0.173, 0.155, 0.228, 0.217, 0.24, 'round')
+      : undefined
+  let greeting = 0,
+    household = -1
   shadow.scale.z = 0.72
   root.add(shadow)
   return {
     root,
     body,
     shadow,
-    pose: (phase: number, walking: boolean, near = false) => {
+    dress(unit: number) {
+      if (!bun || household === unit) return
+      household = unit
+      const paints = ['#215e77', '#b04453', '#bd722a', '#3d7463', '#77467e', '#38415b']
+      for (const part of jacket) part.material.color.set(paints[unit % paints.length])
+      bun.visible = unit % 2 === 1
+      body.scale.y = 0.94 + (unit % 7) * 0.017
+    },
+    pose: (phase: number, walking: boolean, near = false, dt = 0, down = 0) => {
       const swing = walking ? Math.sin(phase) * 0.62 : 0
       body.position.y = Math.abs(swing) * 0.065
       legs.forEach((leg, i) => {
@@ -117,6 +185,22 @@ function person(id: number, tint: string) {
         arms[i].rotation.x = -leg.rotation.x * 0.77
         arms[i].rotation.z = near && i ? 2.45 + 0.23 * Math.sin(phase) : 0
       })
+      if (!role) return
+      const seller = role === 'seller'
+      // Look up from the screen and raise the free hand as the rider arrives.
+      greeting += (Number(near) - greeting) * (1 - Math.exp(-dt * 6))
+      const wave = greeting * (1 - down)
+      const breath = Math.sin(phase * 0.42)
+      head.rotation.x = (seller ? -0.05 : -0.49) * (1 - wave) + breath * 0.038
+      head.rotation.y = (1 - wave) * (seller ? 0.25 * Math.sin(phase * 0.27) : 0.34)
+      arms[1].rotation.set(0.12 + 0.25 * wave, 0, 0.09 + 1.33 * wave + 0.48 * down)
+      forearms[1].rotation.set(0.19, 0, (1.21 + 0.35 * Math.sin(phase * 1.65)) * wave)
+      const upper = seller ? 0.25 + wave * 0.58 : 0.42 - wave * 0.32
+      const reach = seller ? 1.33 + wave * 0.61 : 2.25 - wave * 1.04
+      arms[0].rotation.set(upper, seller ? 0 : -0.24, 0)
+      forearms[0].rotation.x = reach - upper
+      wrist.rotation.x = (seller ? 0.066 * Math.sin(phase) : -0.42) - reach
+      wrist.visible = down < 0.2
     },
   }
 }
@@ -210,8 +294,12 @@ function storefront(name: string) {
 }
 export function actors(id: number, stop: Stop) {
   const hero = id === 0 ? motorbike() : person(id, ink),
-    npc = person(3, ['#39728c', '#ae4a32', '#ac6933', '#226a56'][stop.person.length % 4])
-  const dispatch = id === 0 ? person(3, '#dc6330') : undefined
+    npc = person(
+      3,
+      ['#39728c', '#ae4a32', '#ac6933', '#226a56'][stop.person.length % 4],
+      id === 0 ? 'recipient' : undefined,
+    )
+  const dispatch = id === 0 ? person(3, '#dc6330', 'seller') : undefined
   const group = new Group()
   if (dispatch) group.add(dispatch.root)
   group.add(hero.root, npc.root)
@@ -253,13 +341,18 @@ export function actors(id: number, stop: Stop) {
         npc.root.visible = visible && picked
         if (visible) {
           const customer = picked ? npc : dispatch
+          if (picked) npc.dress(ride.variant ?? Math.round(Math.abs(u + v * 7)))
           const down = ride.struckGoal && ride.spill ? collapse(ride.spill.age) : 0
           customer.root.position.set(u, ground(u, v) + 0.15, v)
           customer.body.rotation.x = down * 1.5
           customer.shadow.position.z = 0.78 * down
           customer.shadow.scale.z = 0.72 + 1.85 * down
-          customer.root.rotation.y = Math.atan2(u - x, v - z)
-          customer.pose(time * 5, false, down === 0 && Math.hypot(x - u, z - v) < 10)
+          if (!down) {
+            const turn = Math.atan2(u - x, v - z) - customer.root.rotation.y
+            customer.root.rotation.y +=
+              Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * 8))
+          }
+          customer.pose(time * 5, false, down === 0 && Math.hypot(x - u, z - v) < 16, dt, down)
           customer.body.position.y = 0.15 * down
         }
         return
@@ -273,13 +366,13 @@ export function actors(id: number, stop: Stop) {
         }
         dispatch.root.position.set(u + dx, ground(u + dx, v + dz) + 0.18, v + dz)
         dispatch.root.rotation.y = Math.atan2(u + dx - x, v + dz - z)
-        dispatch.pose(time * 5, false, !picked && Math.hypot(x - u - dx, z - v - dz) < 8)
+        dispatch.pose(time * 5, false, !picked && Math.hypot(x - u - dx, z - v - dz) < 8, dt)
         dispatch.root.visible = !picked || Math.hypot(x - u - dx, z - v - dz) > 6
       }
       const dist = Math.hypot(x - u, z - v)
       npc.root.position.set(u, ground(u, v) + 0.18, v)
       npc.root.rotation.y = Math.atan2(u - x, v - z)
-      npc.pose(time * 6, false, dist < 8)
+      npc.pose(time * 6, false, dist < 8, dt)
       if (cafe) {
         const side =
           stop.target[0] * Math.cos(stop.yaw) - stop.target[1] * Math.sin(stop.yaw) > 0 ? -1 : 1

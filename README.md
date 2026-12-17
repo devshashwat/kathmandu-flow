@@ -2,7 +2,11 @@
 
 [Play on GitHub Pages](https://devshashwat.github.io/kathmandu-flow/)
 
-Start on a delivery bike on Durbar Marg. Take the short momo run to Tri-Chandra Campus, tap **Free ride**, or just start riding. The city stays open between jobs. The minimap opens a searchable city map with 69 places to discover across Kathmandu and central Patan in Lalitpur. When you're off duty, pick a destination or tap a street to set a waypoint.
+Choose **Delivery** or **Explore**, then tap a starting point. Start on Durbar Marg, at Boudhanath, Basantapur, Patan Durbar Square, Swayambhunath or Dharahara. Explore starts off duty. Tap **Find orders** whenever you're ready.
+
+In Delivery, accept the phone offer and follow the gold arrows. The first restaurant is just ahead. Brake alongside the seller at the edge of the road and tap **Pick up**. Follow the new route to the customer waiting at a numbered gate. Slow down within 9 m and tap **Deliver**. Restaurant and home are at least 1.25 km apart, and the road journey can be considerably longer.
+
+The city stays open between jobs. The minimap opens a searchable city map with 69 places to discover across Kathmandu and central Patan in Lalitpur. When you're off duty, pick a destination or tap a street to set a waypoint.
 
 ## How to ride
 
@@ -11,20 +15,20 @@ Start on a delivery bike on Durbar Marg. Take the short momo run to Tri-Chandra 
 | Ride               | Hold Gas and steer with the stick. Pull back to reverse. | WASD or arrows                                  |
 | Horn               | Tap the horn                                             | H                                               |
 | Brake              | Hold Brake                                               | Space                                           |
-| Pick up or deliver | Slow down within 13 m and tap the action                 | E                                               |
+| Pick up or deliver | Slow down within 9 m and tap the action                  | E                                               |
 | Orders             | Tap Find orders or the current destination               | O                                               |
 | Look around        | Drag the street view. Pinch to zoom.                     | Drag, scroll, C to center, hold Q for rear view |
 | Explore            | Tap the minimap. Drag, pinch or tap Fit city.            | M, drag and scroll                              |
 | Leaderboard        | Tap the trophy                                           | L                                               |
-| Return to a street | Pause, then Back to road                                 | R                                               |
+| Return to a street | Pause → Settings & controls → Back to road               | R                                               |
 
 Each five-delivery shift earns a spot on this browser’s leaderboard. Earnings decide the ranking and shorter times break ties. Deliver before the clock runs out for a tip and an on-time streak. Late deliveries still earn the base fare. Discovering a new place earns 20 XP. Open the trophy to change the name for your next score.
 
-New jobs appear as a phone notification. Tap **Accept order**, follow the route, then brake before the marker. A hard crash knocks you off the bike and breaks your streak. Hitting a pedestrian costs रु 100 and adds 18 seconds to an active order. Other hard crashes cost रु 50 and 10 seconds. Any outstanding repair bill comes out of your next earnings. Wait for the rider to get up, then press Gas again.
+A hard crash knocks you off the bike and breaks your streak. Hitting a pedestrian costs रु 100 and adds 18 seconds to an active order. Other hard crashes cost रु 50 and 10 seconds. Any outstanding repair bill comes out of your next earnings. Wait for the rider to get up, then press Gas again.
 
 **Every page load starts a fresh ride.** Open Pause (Esc) for **Restart game** or **End game**. Only completed shift scores and the sound setting carry over in this browser. Friends on different devices play independently. There is no account or shared online leaderboard.
 
-The first tap or key press unlocks synthesized engine, brake, impact, notification, bird and street sounds. Use Pause to turn sound off or on.
+Tap **Test sound** for a three-note chime. The speaker button toggles sound. The horn button honks. If the browser pauses audio, use **Tap for sound** or go to **Pause → Settings & controls → Test sound**. On a phone, check media volume and where audio is playing. The game synthesizes engine, brake, impact, notification, bird and street sounds using Web Audio.
 
 ## Development
 

@@ -1,5 +1,5 @@
 import { Batch, local, rng, type Point, type XYZ } from './geometry'
-import { facadeUV, plaster, roofUV, shopColors } from './facades'
+import { facadeSlice, facadeUV, plaster, roofUV, shopColors } from './facades'
 import { replacesBuilding } from './landmarks'
 import type { Footprint } from './district'
 import type { Street } from './landscape'
@@ -51,6 +51,67 @@ function streetFronts(features: Footprint[], paths: Street[]) {
 }
 
 type At = (d: number, y: number, o: number) => XYZ
+
+// The canvas has a 240 px square for each storey. Extruding just the window
+// or shop opening gives jambs, lintels and thresholds real depth at street level.
+function opening(
+  b: Batch,
+  at: At,
+  left: number,
+  width: number,
+  y: number,
+  height: number,
+  tile: number,
+  reverse: boolean,
+  inset: number,
+  top: number,
+  bottom: number,
+  depth: number,
+  trim: string,
+) {
+  const p = (x: number, v: number, offset = 0) =>
+    at(left + (width * x) / 240, y + height * (1 - v / 240), offset)
+  const patch = (x1: number, v1: number, x2: number, v2: number, offset = 0) => {
+    b.quad(p(x1, v2, offset), p(x2, v2, offset), p(x2, v1, offset), p(x1, v1, offset), 'white')
+    facadeSlice(b, tile, x1, v1, x2, v2, reverse)
+  }
+  const end = 240 - inset
+  patch(0, 0, inset, 240)
+  patch(end, 0, 240, 240)
+  patch(inset, 0, end, top)
+  patch(inset, bottom, end, 240)
+  patch(inset, top, end, bottom, depth)
+  for (const x of [inset, end])
+    b.quad(p(x, bottom), p(x, bottom, depth), p(x, top, depth), p(x, top), trim)
+  for (const v of [top, bottom])
+    b.quad(p(inset, v), p(end, v), p(end, v, depth), p(inset, v, depth), trim)
+}
+
+// Two faces put the shop name in the rider's line of sight from both directions.
+function bladeSign(b: Batch, at: At, d: number, base: number, cell: number, winding: number) {
+  const hi = base + 0.44
+  for (const side of [-1, 1]) {
+    const x = d + side * 0.041
+    b.quad(at(x, base, 0.14), at(x, base, 1.44), at(x, hi, 1.44), at(x, hi, 0.14), 'white')
+    facadeSlice(b, cell, 0, 0, 240, 61, side !== winding)
+  }
+  for (const z of [0.14, 1.44])
+    b.quad(
+      at(d - 0.041, base, z),
+      at(d + 0.041, base, z),
+      at(d + 0.041, hi, z),
+      at(d - 0.041, hi, z),
+      '#6b5d53',
+    )
+  for (const y of [base, hi])
+    b.quad(
+      at(d - 0.041, y, 0),
+      at(d + 0.041, y, 0),
+      at(d + 0.041, y, 1.44),
+      at(d - 0.041, y, 1.44),
+      '#584e46',
+    )
+}
 
 function balcony(
   b: Batch,
@@ -295,7 +356,7 @@ export function buildings(b: Batch, features: Footprint[], origin: Point, paths:
     const roof = Math.floor(random() * roofs.length)
     b.polygon(ring, h, dist < 190 ? 'white' : roofs[roof])
     if (dist < 190) roofUV(b, ring.length, roof === 4 && !pitched ? 60 : 57 + (roof % 2), angle)
-    if (pitched) hipRoof(b, x, z, h, angle, long, depth, roof % 2 ? 59 : 63)
+    if (pitched) hipRoof(b, x, z, h, angle, long, depth, 59)
     let clearance = Infinity
     for (let i = 0; i < n; i++) {
       const [u, v] = ring[i],
@@ -334,6 +395,7 @@ export function buildings(b: Batch, features: Footprint[], origin: Point, paths:
       const angle = Math.atan2(sin, cos)
       const detail = dist < 83
       const wall = rng(seed + i * 14761)
+      let lastShop = -1
       for (let j = 0; j < floors; j++) {
         const y = j * storey
         for (let k = 0; k < bays; k++) {
@@ -342,18 +404,58 @@ export function buildings(b: Batch, features: Footprint[], origin: Point, paths:
           const blank = !front && wall() < 0.24
           const entrance = j === 0 && front && k === Math.floor(bays / 2)
           const shop = roadShop && j === 0 && (bays < 3 || !entrance)
-          const cell = shop
+          let cell = shop
             ? 48 + Math.floor(wall() * 8)
             : style * 8 +
               (entrance ? 7 : blank ? 6 : wall() < 0.75 ? variant : Math.floor(wall() * 6))
-          panel(left, right, y, y + storey, 0, 'white')
-          facadeUV(b, campus && cell < 46 ? 46 : cell, side > 0)
+          if (shop) {
+            if (lastShop === cell) cell = 48 + ((cell - 48 + 3) % 8)
+            lastShop = cell
+          }
+          if (detail && (entrance || shop)) {
+            const reveal = shop ? 8 : 67
+            const top = shop ? 62 : glass ? 10 : campus ? 26 : 43
+            const depth = shop ? -0.38 : -0.23
+            opening(
+              b,
+              at,
+              left,
+              step,
+              y,
+              storey,
+              cell,
+              side > 0,
+              reveal,
+              top,
+              230,
+              depth,
+              brick ? '#513025' : shop ? '#82725f' : '#bdaa93',
+            )
+            if (shop && k === 0 && market && (seed + i) % 3 !== 0) {
+              const signHeight = Math.max(2.68, storey - 0.41)
+              bladeSign(b, at, left + 0.21, signHeight, cell, side)
+            }
+            if (shop && cell !== 53) {
+              // Frames on the near side of the display glazing.
+              for (const jamb of [89, 152]) {
+                const d = left + ((side > 0 ? 240 - jamb : jamb) * step) / 240
+                panel(d - 0.027, d + 0.027, 0.23, storey * 0.73, -0.24, '#baa995')
+              }
+            }
+          } else if (detail && front && brick && j === 1 && step > 2.3) {
+            // Boxed Newar timber bay beneath the projecting rain hood.
+            const inset = cell === 2 ? 63 : cell === 5 ? 19 : 37
+            opening(b, at, left, step, y, storey, cell, side > 0, inset, 33, 193, 0.285, '#563123')
+          } else {
+            panel(left, right, y, y + storey, 0, 'white')
+            facadeUV(b, campus && cell < 46 ? 46 : cell, side > 0)
+          }
           if (detail && (entrance || shop)) {
             // A raised stone sill and a shallow step above the storm drain.
             const mid = (left + right) * 0.5
             const w = shop ? step - 0.11 : Math.min(step, 1.55)
             b.box(...at(mid, 0.089, 0.25), w, 0.19, 0.5, '#887c71', angle)
-            b.box(...at(mid, 0.19, 0.16), w - 0.06, 0.188, 0.34, '#b3a598', angle)
+            b.box(...at(mid, 0.19, -0.03), w - 0.06, 0.188, 0.73, '#b3a598', angle)
             if (brick && !shop) {
               for (const s of [-1, 1])
                 b.box(
@@ -374,7 +476,7 @@ export function buildings(b: Batch, features: Footprint[], origin: Point, paths:
               at(right, high, 0),
               at(right, high - 0.23, 0.92),
               at(left, high - 0.23, 0.92),
-              shopColors[cell - 48],
+              cell === 51 || cell === 48 ? 'white' : shopColors[cell - 48],
             )
             if (cell === 51 || cell === 48) facadeUV(b, 62)
             if (detail && (cell === 54 || cell === 55 || cell === 48)) {

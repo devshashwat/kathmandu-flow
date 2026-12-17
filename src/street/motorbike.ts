@@ -32,7 +32,7 @@ const rubber = '#171a22',
 
 // Bake the paint and geometry of each rigid assembly into one draw call.
 // The bike faces local -Z. Distances and wheel travel are in metres.
-class Parts {
+export class Parts {
   positions: number[] = []
   normals: number[] = []
   colors: number[] = []
@@ -167,25 +167,33 @@ function courierBox(p: Parts) {
   logo(-0.05, 0.086, 0.054, 0.035)
 }
 
-function torso() {
+function torso(tuck: number) {
   const p = new Parts()
   p.oval(denim, [0, 0.87, 0.028], [0.419, 0.227, 0.307])
-  p.rod(teal, [0, 0.912, 0.021], [0, 1.301, -0.081], 0.18, 0.222)
-  p.oval(teal, [0, 1.315, -0.087], [0.529, 0.245, 0.35])
-  p.rod('#102d31', [0, 1.342, -0.087], [0, 1.47, -0.119], 0.139, 0.119)
-  p.oval(cream, [0, 1.281, -0.067], [0.534, 0.051, 0.465])
+  // Tuck from the hips while keeping both hands on the grips.
+  const y = -0.034 * tuck,
+    z = -0.096 * tuck
+  p.rod(teal, [0, 0.912, 0.021], [0, 1.301 + y, -0.081 + z], 0.18, 0.222)
+  p.oval(teal, [0, 1.315 + y, -0.087 + z], [0.529, 0.245, 0.35])
+  p.rod('#102d31', [0, 1.342 + y, -0.087 + z], [0, 1.47 + y, -0.119 + z], 0.139, 0.119)
+  p.oval(cream, [0, 1.281 + y, -0.067 + z], [0.534, 0.051, 0.465])
   for (const s of [-1, 1]) {
-    const shoulder: XYZ = [0.229 * s, 1.311, -0.08],
-      elbow: XYZ = [0.336 * s, 1.096, -0.202],
+    const shoulder: XYZ = [0.229 * s, 1.311 + y, -0.08 + z],
+      elbow: XYZ = [(0.336 + 0.043 * tuck) * s, 1.096 + y, -0.202 + z * 0.17],
       grip: XYZ = [0.337 * s, 1.096, -0.473]
     p.oval(red, shoulder, [0.164, 0.18, 0.19])
     p.rod(red, shoulder, elbow, 0.084, 0.071)
-    p.rod(cream, [0.271 * s, 1.225, -0.128], [0.289 * s, 1.19, -0.151], 0.083)
+    p.rod(
+      cream,
+      [(0.271 + 0.017 * tuck) * s, 1.225 + y, -0.128 + z * 0.67],
+      [(0.289 + 0.024 * tuck) * s, 1.19 + y, -0.151 + z * 0.54],
+      0.083,
+    )
     p.oval(teal, elbow, [0.154, 0.147, 0.15])
     p.rod(teal, elbow, grip, 0.072, 0.051)
     p.oval(rubber, grip, [0.119, 0.127, 0.145])
   }
-  return p.mesh()
+  return p
 }
 
 function helmet() {
@@ -253,20 +261,24 @@ function legs() {
     }
     return p
   }
-  const legs = pose(false).mesh()
-  const standing = pose(true)
-  legs.geometry.morphAttributes.position = [new Float32BufferAttribute(standing.positions, 3)]
-  legs.geometry.morphAttributes.normal = [new Float32BufferAttribute(standing.normals, 3)]
-  legs.updateMorphTargets()
-  return legs
+  return articulated(pose(false), pose(true))
+}
+function articulated(base: Parts, target: Parts) {
+  const mesh = base.mesh()
+  mesh.geometry.morphAttributes.position = [new Float32BufferAttribute(target.positions, 3)]
+  mesh.geometry.morphAttributes.normal = [new Float32BufferAttribute(target.normals, 3)]
+  mesh.updateMorphTargets()
+  return mesh
 }
 
 export type RiderPose = {
   spill?: Spill
   struckGoal?: boolean
   lean?: number
+  steering?: number
   brake?: boolean
   hasGoal?: boolean
+  variant?: number
 }
 
 export function motorbike() {
@@ -277,7 +289,7 @@ export function motorbike() {
   courierBox(p)
   const front = wheel(),
     rear = wheel(),
-    coat = torso(),
+    coat = articulated(torso(0), torso(1)),
     head = helmet(),
     boots = legs()
   front.position.set(0, 0.315, -0.69)
@@ -293,18 +305,28 @@ export function motorbike() {
   rider.add(coat, head, boots)
   rider.position.y = -0.87
   hip.add(rider)
-  bike.add(p.mesh(), front, rear, tail)
+  // The forks and saddle compress independently of the tyre contact points.
+  const sprung = new Group()
+  sprung.add(p.mesh(), tail)
+  bike.add(sprung, front, rear)
   const bodyShade = contactShadow()
   bodyShade.scale.set(0.68, 1, 0.95)
   root.add(shade, bodyShade, bike, hip)
   let roll = 0,
-    planted = 1
+    planted = 1,
+    lastSpeed = 0,
+    pitch = 0,
+    pitchRate = 0,
+    tuck = 0
   return {
     root,
     update(dt: number, speed: number, time: number, ride?: RiderPose) {
       roll = (roll - (speed * dt) / 0.315) % tau
       rear.rotation.x = front.rotation.x = roll
       const stop = Math.max(0, 1 - Math.abs(speed) / 1.7)
+      const moving = Math.abs(speed) / 20
+      const acceleration = dt > 0 ? Math.max(-16, Math.min(9, (speed - lastSpeed) / dt)) : 0
+      lastSpeed = speed
       planted += (stop - planted) * (1 - Math.exp(-dt * 14))
       const lean = ride?.lean ?? 0
       const hit = ride?.spill
@@ -313,19 +335,30 @@ export function motorbike() {
       const lift =
         hit?.age !== undefined && hit.age < 0.65 ? Math.sin((Math.PI * hit.age) / 0.65) * 0.26 : 0
       const slide = hit ? Math.min(1, hit.age / 0.84) * (1 - Math.max(0, (hit.age - 2.3) / 1)) : 0
-      bike.rotation.z = lean * (1 - down) + side * down * 1.37
+      // A damped pitch spring transfers weight to the forks on braking.
+      // Substep it on slow frames so a delayed upload cannot launch the bike.
+      const target = hit ? 0 : acceleration * 0.0032
+      const steps = Math.ceil(dt * 90)
+      for (let i = 0; i < steps; i++) {
+        const delta = dt / steps
+        pitchRate += ((target - pitch) * 178 - pitchRate * 19) * delta
+        pitch += pitchRate * delta
+      }
+      const bend = lean * (1 - down)
+      const heave =
+        (Math.sin(roll) * 0.004 + Math.sin(roll * 2) * 0.002) * moving - Math.abs(pitch) * 0.22
+      sprung.rotation.x = pitch
+      sprung.position.y = heave
+      bike.rotation.z = bend + side * down * 1.37
       bike.position.y = down * 0.29
+      // Follow the exact seat pivot while cornering. Detach only during a spill.
+      const height = 0.87 * Math.cos(pitch) + heave
       hip.position.set(
-        side * down * 1.08,
-        0.87 - 0.52 * down + lift,
-        -slide * Math.min(1.75, (hit?.speed ?? 0) * 0.125),
+        -Math.sin(bend) * height + side * down * 1.08,
+        Math.cos(bend) * height - 0.52 * down + lift,
+        Math.sin(pitch) * 0.87 - slide * Math.min(1.75, (hit?.speed ?? 0) * 0.125),
       )
-      hip.rotation.set(
-        -down * 1.49,
-        -side * down * 0.32,
-        lean * (1 - down) - side * 0.12 * down,
-        'YXZ',
-      )
+      hip.rotation.set(pitch - down * 1.49, -side * down * 0.32, bend - side * 0.12 * down, 'ZXY')
       bodyShade.visible = down > 0.035
       bodyShade.position.set(hip.position.x, 0.038, hip.position.z)
       bodyShade.rotation.z = -side * down * 0.32
@@ -333,14 +366,18 @@ export function motorbike() {
       shade.position.x = -down * side * 0.18
       shade.scale.x = 1 + down * 0.45
       boots.morphTargetInfluences![0] = planted * (1 - down)
-      front.rotation.y = lean * 0.24 + side * down * 0.35
-      const bob = 0.005 * Math.sin(time * 7) * Math.min(1, Math.abs(speed) * 0.3)
-      coat.position.y = bob
-      head.position.set(0, 1.597 + bob, -0.135)
+      const steering = ride?.steering ?? 0
+      front.rotation.set(roll, -steering * (0.36 - 0.28 * moving) + side * down * 0.35, 0, 'YXZ')
+      tuck +=
+        (Math.min(1, moving * 0.78 + Math.max(0, pitch) * 8 + Math.abs(bend) * 0.26) - tuck) *
+        (1 - Math.exp(-dt * 7))
+      coat.morphTargetInfluences![0] = tuck
+      const breath = 0.005 * Math.sin(time * 2.3)
+      head.position.set(0, 1.597 + breath - tuck * 0.034 - heave * 0.4, -0.135 - tuck * 0.096)
       head.rotation.set(
-        0.015 * Math.sin(time * 2.3),
-        lean * 0.47 + side * down * 0.52,
-        -lean * 0.42,
+        breath * 3 - pitch * 0.55,
+        bend * 0.38 - steering * 0.21 + side * down * 0.52,
+        -bend * 0.54,
       )
       tail.material.color.setHex(ride?.brake ? 0xff9774 : 0xe82216)
     },

@@ -1,3 +1,4 @@
+import { entrances } from './deliverySites'
 import { MeshLambertMaterial } from 'three'
 import { streetBlocks } from './blocks'
 import { districtModel, streets } from './landscape'
@@ -14,6 +15,7 @@ self.onmessage = ({ data: request }: MessageEvent<RequestDistrict>) => {
     origin,
     paths,
     (x, z) => cover[sample(x) + 101 * sample(z)],
+    entrances,
   )
   // Reuse the already-smoothed grid sent by the main thread. All district
   // meshes are clipped to the neighbourhood of the camera.

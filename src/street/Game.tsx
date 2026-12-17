@@ -1,3 +1,5 @@
+import { restaurants, address } from './deliverySites'
+import { StartRide } from './StartRide'
 import { valleyRoads } from './navigation'
 import { useEffect, useRef, useState, useReducer } from 'react'
 import { roadNetworkUrl, type Road } from '../data'
@@ -82,8 +84,8 @@ function JobHud({ s }: { s: Session }) {
         </div>
         <b>{o.item}</b>
         <div className="order-line">
-          {s.nav.stops.find((a) => a.id === o.pickup)?.name} to{' '}
-          {s.nav.stops.find((a) => a.id === o.drop)?.name}
+          {restaurants[o.pickup][0]} → {address(s.nav.stops, o.drop, o.unit)} ·{' '}
+          {meters(o.deliveryDistance)}
         </div>
         <div className="order-buttons">
           <button className="honey" onClick={() => s.action()}>
@@ -133,18 +135,27 @@ function JobHud({ s }: { s: Session }) {
   )
 }
 
-function Rider({ roads }: { roads: Road[] }) {
+function Rider({ roads, restart }: { roads: Road[]; restart: () => void }) {
   const [s] = useState(() => new Session(roads))
   const [, draw] = useReducer((v) => v + 1, 0)
   const [failure, fail] = useState(false)
   const canvas = useRef<HTMLCanvasElement>(null),
     pin = useRef<HTMLDivElement>(null)
   useRiderInput(s)
+  const started = s.started
+  useEffect(() => () => s.teardown(), [s])
+  useEffect(() => {
+    s.onRestart = restart
+  }, [restart, s])
   useEffect(() => {
     let dead = false
     s.render = () => {
       if (!dead) draw()
     }
+    if (!started)
+      return () => {
+        dead = true
+      }
     const host = canvas.current!
     const error = () => {
       if (!dead) {
@@ -186,9 +197,9 @@ function Rider({ roads }: { roads: Road[] }) {
       dead = true
       clearInterval(timer)
       host.removeEventListener('webglcontextlost', error)
-      s.teardown()
     }
-  }, [roads, s])
+  }, [roads, s, started])
+  if (!started) return <StartRide s={s} begin={(id, explore) => s.start(id, explore)} />
   const p = s.profile,
     job = p.active
   const full = s.screen === 'map'
@@ -209,7 +220,7 @@ function Rider({ roads }: { roads: Road[] }) {
       />
       <div ref={pin} className="ride-pin" hidden>
         <div>
-          <I name={job ? (job.picked ? 'flag' : 'box') : 'marker'} size={21} />
+          <I name={job ? (job.picked ? 'flag' : 'shop') : 'marker'} size={21} />
         </div>
       </div>
       {!s.ready && <Loading failed={failure} retry={() => location.reload()} />}
@@ -225,8 +236,13 @@ function Rider({ roads }: { roads: Road[] }) {
                 else s.toggleSound()
               }}
             >
-              <I name={p.sound ? 'sound' : 'mute'} />
+              <I name="horn" />
             </button>
+            {p.sound && s.sound.status === 'blocked' && (
+              <button className="restore-sound honey" onClick={() => s.testSound()}>
+                Tap for sound
+              </button>
+            )}
             <div className="ride-jobs">
               <JobHud s={s} />
             </div>
@@ -249,6 +265,14 @@ function Rider({ roads }: { roads: Road[] }) {
                   <I name="box" size={17} />
                   {p.deliveries}/{shiftSize}
                 </span>
+              </button>
+              <button
+                className="circle-button floating"
+                title={p.sound ? 'Mute game' : 'Enable sound'}
+                aria-label={p.sound ? 'Mute game' : 'Enable sound'}
+                onClick={() => s.toggleSound()}
+              >
+                <I name={p.sound ? 'sound' : 'mute'} size={20} />
               </button>
               <button
                 className="circle-button trophy floating"
@@ -347,6 +371,7 @@ function Rider({ roads }: { roads: Road[] }) {
 }
 
 export function Game() {
+  const [session, newGame] = useReducer((n) => n + 1, 0)
   const [roads, setRoads] = useState<Road[]>()
   const [failed, fail] = useState(false)
   useEffect(() => {
@@ -365,7 +390,7 @@ export function Game() {
     return () => ctrl.abort()
   }, [])
   return roads ? (
-    <Rider roads={roads} />
+    <Rider key={session} roads={roads} restart={newGame} />
   ) : (
     <Loading failed={failed} retry={() => location.reload()} />
   )

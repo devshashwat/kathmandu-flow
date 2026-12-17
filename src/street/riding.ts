@@ -12,6 +12,7 @@ export type Ride = {
   ambience: (cars: number, walkers: number) => void
   recovering?: boolean
   goal?: Point
+  handoff?: import('./deliverySites').Handoff
   position?: Position
   route?: Point[]
   report: (pos: Position, speedKph: number) => void

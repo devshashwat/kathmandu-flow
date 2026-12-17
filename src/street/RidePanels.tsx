@@ -1,19 +1,20 @@
+import { SoundButtons } from './StartRide'
+import { address, restaurants } from './deliverySites'
 import { useEffect, useRef, useState } from 'react'
 import { fare, meters, elapsed, rank, shiftSize, titles, type Job } from './dispatch'
 import { I } from './RideIcon'
 import type { Session } from './rideSession'
 
 function Trip({ s, job }: { s: Session; job: Job }) {
-  const name = (id: string) => s.nav.stops.find((a) => a.id === id)?.name
   return (
     <div className="trip-path">
       <div>
         <i />
-        {name(job.pickup)}
+        {restaurants[job.pickup][0]}
       </div>
       <div>
         <i />
-        {name(job.drop)}
+        {address(s.nav.stops, job.drop, job.unit)}
       </div>
     </div>
   )
@@ -28,8 +29,10 @@ function Orders({ s }: { s: Session }) {
         <Trip job={job} s={s} />
       </div>
       <p>
-        {job.picked ? 'Ride to the customer.' : 'Collect the order first.'} Stop within 13 m of the
-        marker and tap {job.picked ? 'Deliver' : 'Pick up'} or press E.{' '}
+        {job.picked
+          ? 'Look for the customer by the house gate.'
+          : 'Pull up by the restaurant counter.'}{' '}
+        Stop within 9 m of the marker and tap {job.picked ? 'Deliver' : 'Pick up'} or press E.{' '}
         {job.seconds > job.limit ? 'The base fare is still yours.' : 'Finish in time for a tip.'}
       </p>
       <button className="honey" onClick={() => s.back()}>
@@ -151,6 +154,29 @@ function Scores({ s }: { s: Session }) {
   )
 }
 function Menu({ s }: { s: Session }) {
+  const p = s.profile
+  return (
+    <>
+      <p>
+        {p.total} delivered · {fare(p.money)} · {meters(p.distance)} ridden
+      </p>
+      <button className="honey" onClick={() => s.back()}>
+        Resume ride
+      </button>
+      <button className="glass" onClick={() => s.open('restart')}>
+        Restart game
+      </button>
+      <button className="glass" onClick={() => s.open('settings')}>
+        <I name="settings" size={18} />
+        Settings &amp; controls
+      </button>
+      <button className="txt-button" onClick={() => s.open('end')}>
+        End game
+      </button>
+    </>
+  )
+}
+function Settings({ s }: { s: Session }) {
   const p = s.profile,
     l = rank(p.xp)
   const [expanded, setExpanded] = useState(!!document.fullscreenElement)
@@ -184,9 +210,7 @@ function Menu({ s }: { s: Session }) {
           <b>{meters(p.distance)}</b>Distance
         </div>
       </div>
-      <button className="honey" onClick={() => s.back()}>
-        Resume ride
-      </button>
+      <SoundButtons s={s} />
       <div className="panel-buttons">
         <button onClick={() => s.open('orders')}>
           <I name="box" />
@@ -203,10 +227,6 @@ function Menu({ s }: { s: Session }) {
         <button onClick={() => s.recover()}>
           <I name="recover" />
           Back to road
-        </button>
-        <button onClick={() => s.toggleSound()}>
-          <I name={p.sound ? 'sound' : 'mute'} />
-          Sound {p.sound ? 'on' : 'off'}
         </button>
         <button onClick={() => s.open('help')}>
           <I name="settings" />
@@ -237,10 +257,6 @@ function Menu({ s }: { s: Session }) {
           <I name="camera" />
           Center view
         </button>
-      </div>
-      <div className="panel-buttons">
-        <button onClick={() => s.open('restart')}>Restart game</button>
-        <button onClick={() => s.open('end')}>End game</button>
       </div>
       <p>
         {s.crashes} {s.crashes === 1 ? 'crash' : 'crashes'} · {fare(p.repairs ?? 0)} repairs due
@@ -290,9 +306,9 @@ function Help({ s }: { s: Session }) {
         <div>
           <strong>Deliver</strong>
           <p>
-            Press O for jobs, E to interact. Stop near the gold marker. Pick up the parcel, then
-            ride to the customer. On-time deliveries earn tips and a streak. You can still deliver
-            after the timer ends.
+            Press O for jobs, E to interact. Stop by the gold marker at the restaurant, then take
+            the food to the person waiting at the house gate. On-time deliveries earn tips and a
+            streak. You can still deliver after the timer ends.
           </p>
         </div>
       </div>
@@ -322,7 +338,8 @@ export function RidePanels({ s }: { s: Session }) {
   }, [])
   const title = {
     orders: s.profile.active ? 'Current order' : 'Available orders',
-    menu: 'Kathmandu Flow',
+    menu: 'Paused',
+    settings: 'Settings & controls',
     scores: 'Leaderboard',
     complete: 'Shift complete',
     cancel: 'Cancel this order?',
@@ -387,6 +404,7 @@ export function RidePanels({ s }: { s: Session }) {
           </>
         )}
         {screen === 'menu' && <Menu s={s} />}
+        {screen === 'settings' && <Settings s={s} />}
         {screen === 'orders' && <Orders s={s} />}
         {screen === 'scores' && <Scores s={s} />}
         {screen === 'help' && <Help s={s} />}

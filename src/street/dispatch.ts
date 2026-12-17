@@ -1,5 +1,6 @@
 import type { RidePoint, RideStop, createNavigation } from './navigation'
 import { rideStart } from './navigation'
+import { restaurants, sites, address, type Handoff } from './deliverySites'
 import type { Position } from './stories'
 
 type Navigation = ReturnType<typeof createNavigation>
@@ -22,22 +23,16 @@ export const titles = [
   'Kathmandu legend',
 ]
 export const rank = (xp: number) => Math.min(titles.length - 1, Math.floor(xp / 400))
-export const items = [
-  'Steamed momo',
-  'Masala tea',
-  'Fresh sel roti',
-  'Book parcel',
-  'Flower bouquet',
-  'Newari lunch',
-  'Bakery box',
-  'Photo prints',
-  'Coffee beans',
-  'Gift parcel',
-]
+export const items = Object.values(restaurants).map(([, item]) => item)
+export const handoffRadius = 9
+export const minDeliveryGap = 1250
 export type Job = {
   item: string
   pickup: string
   drop: string
+  house: number
+  unit: number
+  deliveryDistance: number
   pay: number
   limit: number
   distance: number
@@ -45,7 +40,7 @@ export type Job = {
   seconds: number
 }
 export type Score = { name: string; money: number; seconds: number; onTime: number; at: number }
-export type Waypoint = { name: string; point: RidePoint; id?: string }
+export type Waypoint = { name: string; point: RidePoint; id?: string; handoff?: Handoff }
 export type Progress = {
   pos: Position
   name: string
@@ -138,6 +133,12 @@ export function restore(raw: string | null, stops: RideStop[]): Progress {
       a &&
       (!ids.has(a.pickup) ||
         !ids.has(a.drop) ||
+        !restaurants[a.pickup] ||
+        !sites[a.pickup]?.length ||
+        !Number.isInteger(a.house) ||
+        !sites[a.drop]?.[a.house] ||
+        !Number.isInteger(a.unit) ||
+        !cash(a.deliveryDistance) ||
         typeof a.picked !== 'boolean' ||
         !items.includes(a.item) ||
         ![a.pay, a.limit, a.distance, a.seconds].every(cash))
@@ -156,56 +157,51 @@ export function restore(raw: string | null, stops: RideStop[]): Progress {
 function cashDate(n: number) {
   return Number.isFinite(n) && n >= 0 && n < 1e14
 }
-export function makeOffers(nav: Navigation, p: Progress, seed: number): Job[] {
-  const start = point(p.pos),
-    stops = nav.stops
-  const pool = [...stops].sort((a, b) => gap(start, a.point) - gap(start, b.point))
-  const shops = pool.filter((s) => s.kind === 'shop')
+export function makeOffers(
+  nav: Navigation,
+  p: Progress,
+  seed: number,
+  random = Math.random,
+): Job[] {
+  const start = point(p.pos)
   const used = new Set<string>()
-  const jobs: Job[] = []
-  for (let i = 0; i < 3; i++) {
-    const introductory = !seed && !p.total && !i && gap(start, point(rideStart)) < 100
-    const pickup = introductory
-      ? stops.find((s) => s.id === 'momo')!
-      : i === 0
-        ? pool[0]
-        : (shops.filter((s) => !used.has(s.id))[Math.min(3, i - 1 + (seed % 2))] ?? pool[i])
-    const choices = stops
-      .filter((s) => gap(pickup.point, s.point) > 95 && !used.has(s.id))
-      .sort((a, b) => gap(a.point, pickup.point) - gap(b.point, pickup.point))
-    if (i === 0 && !introductory) {
-      const local = choices
-        .slice(0, 9)
-        .map((stop) => ({ stop, d: routeLength(nav.route(pickup.point, stop.point)) }))
-        .sort((a, b) => a.d - b.d)
-      // Prefer a new stop within a short detour so nearby orders take the rider
-      // beyond the same pair of shops without forcing a long journey.
-      const next = local.findIndex(
-        ({ stop, d }) => d <= local[0].d + 400 && !p.visited.includes(stop.id),
-      )
-      if (next > 0) local.unshift(...local.splice(next, 1))
-      choices.splice(0, local.length, ...local.map((item) => item.stop))
-    }
-    const drop = introductory
-      ? stops.find((s) => s.id === 'campus')!
-      : (choices[Math.min(choices.length - 1, i === 0 ? 0 : (i === 1 ? 3 : 8) + (seed % 3))] ??
-        pool.at(-1)!)
-    used.add(drop.id)
-    used.add(pickup.id)
-    const length = (a: RidePoint, b: RidePoint) => Math.max(gap(a, b), routeLength(nav.route(a, b)))
-    const trip = length(start, pickup.point) + length(pickup.point, drop.point)
-    jobs.push({
-      item: items[(seed + 3 * i + p.total) % items.length],
-      pickup: pickup.id,
-      drop: drop.id,
-      pay: introductory ? 140 : Math.round((110 + Math.min(440, trip * 0.12)) / 5) * 5,
-      limit: Math.ceil(50 + trip / 6.2),
+  const length = (a: RidePoint, b: RidePoint) => Math.max(gap(a, b), routeLength(nav.route(a, b)))
+  // Pick from nearby counters by actual travel distance, including one-way streets.
+  const shops = Object.keys(restaurants)
+    .filter((id) => sites[id]?.length)
+    .map((id) => ({ id, site: sites[id][0] }))
+    .sort((a, b) => gap(start, a.site.road) - gap(start, b.site.road))
+    .slice(0, 7)
+    .map((shop) => ({ ...shop, toShop: length(start, shop.site.road) }))
+    .sort((a, b) => a.toShop - b.toShop)
+  const homes = nav.stops
+    .filter((s) => s.kind === 'district')
+    .flatMap((s) => (sites[s.id] ?? []).map((site, house) => ({ id: s.id, site, house })))
+  return Array.from({ length: 3 }, (_, i) => {
+    const { id: pickup, site, toShop } = shops[(i + (seed % 3)) % shops.length]
+    // A detour around a one-way block can't make a nearby house qualify.
+    const choices = homes
+      .filter((h) => !used.has(h.id) && gap(site.curb, h.site.curb) >= minDeliveryGap)
+      .sort((a, b) => gap(a.site.curb, site.curb) - gap(b.site.curb, site.curb))
+    const count = Math.min(choices.length, 10 + i * 9)
+    const dest = choices[Math.floor(random() * count)]
+    used.add(dest.id)
+    const deliveryDistance = length(site.road, dest.site.road) + gap(dest.site.road, dest.site.curb)
+    const trip = toShop + gap(site.road, site.curb) + deliveryDistance
+    return {
+      item: restaurants[pickup][1],
+      pickup,
+      drop: dest.id,
+      house: dest.house,
+      unit: 10 + Math.floor(random() * 189),
+      deliveryDistance,
+      pay: Math.round((110 + trip * 0.12) / 5) * 5,
+      limit: Math.ceil(55 + trip / 6.2),
       distance: trip,
       picked: false,
       seconds: 0,
-    })
-  }
-  return jobs
+    }
+  })
 }
 export function visit(p: Progress, id: string) {
   if (p.visited.includes(id)) return false
@@ -221,12 +217,21 @@ export function accept(p: Progress, j: Job) {
 }
 export function targetOf(p: Progress, stops: RideStop[]): Waypoint | undefined {
   const j = p.active
-  return j ? stops.find((s) => s.id === (j.picked ? j.drop : j.pickup)) : p.waypoint
+  if (!j) return p.waypoint
+  const id = j.picked ? j.drop : j.pickup
+  const site = sites[id][j.picked ? j.house : 0]
+  const label = j.picked ? 'No. ' + j.unit : restaurants[id][0]
+  return {
+    id,
+    point: site.curb,
+    name: j.picked ? address(stops, id, j.unit) : label,
+    handoff: { site, label, variant: j.unit, kind: j.picked ? 'drop' : 'pickup' },
+  }
 }
 export function handoff(p: Progress, stops: RideStop[], speed: number, now: number) {
   const job = p.active,
     goal = targetOf(p, stops)
-  if (!goal || !job || gap(point(p.pos), goal.point) > 13 || Math.abs(speed) > 8) return
+  if (!goal || !job || gap(point(p.pos), goal.point) > handoffRadius || Math.abs(speed) > 8) return
   if (goal.id) visit(p, goal.id)
   if (!job.picked) {
     job.picked = true

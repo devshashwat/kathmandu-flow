@@ -1,0 +1,237 @@
+.start-ride {
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  overscroll-behavior: none;
+  background: #061421;
+  color: #fffaf1;
+  font-family: 'Instrument Sans Variable', 'Noto Sans Devanagari Variable', sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+.start-ride::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background:
+    linear-gradient(90deg, #03111eda 0%, #05132399 29%, transparent 62%),
+    url('/street/rider.webp') 64% center/cover no-repeat;
+}
+.start-wrap {
+  position: relative;
+  width: min(520px, 44vw);
+  margin-left: max(env(safe-area-inset-left), 6vw);
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(22px, 6vh, 70px);
+  padding: 5vh 0;
+}
+.start-ride h1 {
+  font-size: clamp(52px, 5.65vw, 98px);
+  line-height: 1;
+  letter-spacing: -0.067em;
+  margin: 0;
+  white-space: nowrap;
+  font-weight: 760;
+  text-shadow: 0 5px 22px #06111d99;
+}
+.start-ride h1 em {
+  color: #ffd059;
+  font-weight: 760;
+}
+.start-script {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #ffd059;
+  font-size: clamp(19px, 1.7vw, 27px);
+  font-weight: 700;
+}
+.start-script i {
+  height: 4px;
+  width: 12px;
+  transform: skew(-24deg);
+  background: currentColor;
+}
+.start-script i:first-of-type {
+  width: 45px;
+  margin-left: 9px;
+}
+.start-script i:last-of-type {
+  background: #fc713e;
+}
+.start-ride button,
+.audio-check button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  gap: 9px;
+  min-height: 48px;
+  touch-action: manipulation;
+}
+.start-ride button:focus-visible {
+  outline: 3px solid #ffce58;
+  outline-offset: 4px;
+}
+.game-mode {
+  display: flex;
+  gap: 22px;
+  border-bottom: 1px solid #e5edf548;
+}
+.game-mode button {
+  font-size: 18px;
+  color: #e1e9ed;
+  font-weight: 650;
+  padding: 0 2px;
+  border-bottom: 3px solid transparent;
+}
+.game-mode button[aria-pressed='true'] {
+  color: #ffd059;
+  border-color: currentColor;
+}
+.start-ride h2 {
+  font-size: clamp(20px, 1.8vw, 30px);
+  letter-spacing: -0.035em;
+  margin: clamp(18px, 3.8vh, 42px) 0 16px;
+  font-weight: 650;
+  text-shadow: 0 2px 8px #03111e;
+}
+.spawn-options {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+.spawn-options button {
+  min-height: clamp(59px, 9.1vh, 86px);
+  border-radius: 12px;
+  background: linear-gradient(120deg, #192e3eeb, #0a1e2be0);
+  border: 1px solid #cce0e44a;
+  backdrop-filter: blur(12px);
+  padding: 8px clamp(10px, 1.1vw, 18px);
+  justify-content: flex-start;
+  line-height: 1.1;
+  text-align: left;
+  letter-spacing: -0.02em;
+  font-size: clamp(16px, 1.3vw, 21px);
+  font-weight: 660;
+}
+.spawn-options svg {
+  width: clamp(30px, 2.65vw, 46px);
+  color: #ffd059;
+  flex: none;
+}
+.spawn-options button:is(:hover, :focus-visible, :active) {
+  background: #ffd059;
+  color: #081824;
+  border-color: transparent;
+}
+.spawn-options button:is(:hover, :focus-visible, :active) svg {
+  color: inherit;
+}
+.audio-check {
+  position: relative;
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  margin: 16px 0;
+  font-size: 15px;
+  font-weight: 620;
+}
+.audio-check button {
+  padding: 0;
+}
+.audio-check button + button {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-color: #ffffff77;
+}
+.audio-check small {
+  position: absolute;
+  top: 100%;
+  font-size: 13px;
+  background: #101e29;
+  padding: 3px 6px;
+  border-radius: 5px;
+}
+@media (max-aspect-ratio: 1/1) {
+  .start-ride::before {
+    background:
+      linear-gradient(0deg, #071422 29%, #071422c7 47%, transparent 71%),
+      url('/street/rider.webp') 77% top/auto 63% no-repeat;
+  }
+  .start-wrap {
+    width: min(90vw, 520px);
+    margin: auto;
+    justify-content: flex-end;
+    gap: 2.5vh;
+    padding: clamp(125px, 31vh, 360px) 0 max(12px, env(safe-area-inset-bottom));
+  }
+  .start-ride h1 {
+    font-size: min(10.9vw, 68px);
+  }
+  .start-ride header {
+    filter: drop-shadow(0 2px 8px #07111f);
+  }
+  .spawn-options button {
+    min-height: clamp(55px, 7.9vh, 82px);
+    font-size: clamp(14px, 3.9vw, 19px);
+    padding: 6px 9px;
+  }
+  .spawn-options svg {
+    width: min(7vw, 36px);
+  }
+  .spawn-options {
+    gap: 8px;
+  }
+  .start-ride h2 {
+    margin: 2.1vh 0 12px;
+  }
+  .start-wrap .audio-check {
+    margin: 9px 0 22px;
+  }
+  .game-mode button {
+    font-size: 16px;
+  }
+}
+@media (max-height: 720px) and (orientation: portrait) {
+  .start-wrap {
+    padding-top: 19vh;
+  }
+  .start-script {
+    display: none;
+  }
+}
+@media (max-height: 550px) and (orientation: landscape) {
+  .start-wrap {
+    width: min(64vw, 470px);
+    padding: 12px 0;
+    gap: 5px;
+  }
+  .start-script {
+    display: none;
+  }
+  .start-ride h1 {
+    font-size: 38px;
+  }
+  .start-ride h2 {
+    font-size: 17px;
+    margin: 6px 0;
+  }
+  .spawn-options button {
+    min-height: 48px;
+    padding: 2px 8px;
+    font-size: 15px;
+  }
+  .spawn-options {
+    gap: 6px;
+  }
+  .audio-check {
+    margin: 0 0 14px;
+  }
+}

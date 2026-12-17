@@ -1,13 +1,15 @@
 import { consequence, type Hit } from './impact'
 import type { Road } from '../data'
 import type { Position } from './stories'
-import { createNavigation, rideStart, type RidePoint } from './navigation'
+import { startPosition, type StartId } from './deliverySites'
+import { createNavigation, type RidePoint } from './navigation'
 import {
   accept,
   fare,
   freshRide,
   gap,
   handoff,
+  handoffRadius,
   key,
   makeOffers,
   point,
@@ -29,6 +31,7 @@ export type Page =
   | 'ride'
   | 'map'
   | 'menu'
+  | 'settings'
   | 'orders'
   | 'scores'
   | 'complete'
@@ -43,6 +46,30 @@ export class Session {
   view?: ReturnType<typeof createView>
   ride: Ride
   screen: Page = 'ride'
+  started = false
+  private origin?: RidePoint
+  onRestart = () => {}
+  start(id: StartId, explore: boolean) {
+    this.started = true
+    this.profile.intro = !explore
+    this.unlock()
+    this.profile.pos = startPosition(id)
+    this.origin = point(this.profile.pos)
+    this.ride.position = this.profile.pos
+    this.road = this.nav.nearestRoad(this.origin).name
+    this.offers = makeOffers(this.nav, this.profile, 0)
+    this.refreshRoute()
+    if (explore && this.profile.sound) this.sound.cue(false)
+    this.render()
+  }
+  testSound() {
+    this.profile.sound = true
+    this.sound.mute(false)
+    this.sound.test()
+    this.mix()
+    this.save()
+    this.render()
+  }
   offers: Job[] = []
   offerSeed = 0
   speed = 0
@@ -131,9 +158,7 @@ export class Session {
       ambience: (cars, people) => this.sound.ambient(cars, people),
       report: (pos, speed) => this.report(pos, speed),
     }
-    this.road = this.nav.nearestRoad(point(this.profile.pos)).name
-    this.refreshRoute()
-    this.offers = makeOffers(this.nav, this.profile, 0)
+    this.sound.onChange = () => this.render()
   }
   get goal() {
     return targetOf(this.profile, this.nav.stops)
@@ -142,7 +167,7 @@ export class Session {
     return this.goal ? gap(point(this.profile.pos), this.goal.point) : Infinity
   }
   get near() {
-    return this.remaining <= 13
+    return this.remaining <= (this.profile.active ? handoffRadius : 13)
   }
   get slow() {
     return Math.abs(this.speed) <= 8
@@ -157,10 +182,15 @@ export class Session {
     return q ? p.yaw - Math.atan2(p.x - q[0], p.z - q[1]) : 0
   }
   refreshRoute() {
-    const g = this.goal?.point
+    const goal = this.goal,
+      g = goal?.point
     this.lastRoute = point(this.profile.pos)
     this.ride.goal = g
-    this.ride.route = g ? this.nav.route(this.lastRoute, g) : []
+    this.ride.handoff = goal?.handoff
+    const road = goal?.handoff?.site.road
+    const route = g ? this.nav.route(this.lastRoute, road ?? g) : []
+    if (g && road) route.push(g)
+    this.ride.route = route
   }
   clock() {
     const now = performance.now()
@@ -186,7 +216,8 @@ export class Session {
     const meters = gap(xy, point(p.pos))
     if (!this.ride.paused && meters < 30) p.distance += meters
     p.pos = pos
-    if (this.offer && !this.offerSeed && gap(xy, point(rideStart)) > 75) this.profile.intro = false
+    if (this.offer && !this.offerSeed && this.origin && gap(xy, this.origin) > 75)
+      this.profile.intro = false
     if (!this.lastRoad || gap(xy, this.lastRoad) > 15) {
       this.lastRoad = xy
       const n = this.nav.nearestRoad(xy)
@@ -259,22 +290,8 @@ export class Session {
     this.render()
   }
   restart() {
-    const sound = this.profile.sound,
-      scores = this.profile.scores
-    this.profile = { ...freshRide(), scores, sound }
-    this.score = undefined
-    this.nextOffer = this.offerSeed = this.speed = this.crashes = 0
-    this.lastDiscovery = this.lastRoad = undefined
-    this.lastAction = -Infinity
-    this.announcement = ''
-    this.ride.position = this.profile.pos
-    this.clear()
-    this.view?.recover(this.profile.pos)
-    this.refreshRoute()
-    this.offers = makeOffers(this.nav, this.profile, 0)
-    this.screen = 'ride'
-    this.sync()
-    if (sound) this.sound.phone()
+    this.save()
+    this.onRestart()
   }
   open(page: Page) {
     if (this.screen === 'ended') return
@@ -286,7 +303,8 @@ export class Session {
     this.sync()
   }
   back() {
-    if (this.screen === 'end' || this.screen === 'restart') return this.open('menu')
+    if (this.screen === 'end' || this.screen === 'restart' || this.screen === 'settings')
+      return this.open('menu')
     if (this.screen === 'cancel') this.open('orders')
     else this.open('ride')
   }

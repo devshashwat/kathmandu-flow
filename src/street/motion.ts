@@ -107,16 +107,22 @@ export function movingScene(
   // Each pair of limbs shares the same pivot geometry across all outfits.
   const capacity = maxPeoplePerStyle * people.length
   const leg = new Batch()
-  leg.box(0, -0.393, 0, 0.139, 0.782, 0.143, '#373746')
-  leg.box(0.041, -0.787, 0, 0.229, 0.108, 0.151, '#27252a')
-  const legs = new InstancedMesh(leg.geometry(), body, capacity * 2)
+  // Thighs and shins share one draw call. Each segment pivots at its top.
+  const bone = 0.403
+  leg.drum(0, -bone - 0.026, 0, 0.072, 0.087, bone + 0.05, '#373746', 6)
+  const legs = new InstancedMesh(leg.geometry(), body, capacity * 4)
+  const shoe = new Batch()
+  shoe.box(0.046, -0.003, 0, 0.237, 0.105, 0.136, '#27252a')
+  shoe.box(0.046, -0.054, 0, 0.24, 0.022, 0.142, '#c5bbac')
+  const feet = new InstancedMesh(shoe.geometry(), body, capacity * 2)
   const arm = new Batch()
   arm.box(0, -0.15, 0, 0.12, 0.376, 0.126, '#3c3e48')
-  arm.box(0.03, -0.454, 0, 0.101, 0.296, 0.102, '#b67a52')
+  arm.box(0.029, -0.41, 0, 0.101, 0.191, 0.102, '#b67a52')
+  arm.box(0.087, -0.555, 0, 0.112, 0.133, 0.101, '#b67a52')
   const arms = new InstancedMesh(arm.geometry(), body, capacity * 2)
   const shadow = contactShadows(capacity + vehicles.length * maxVehiclesPerStyle)
-  const actors = [...vehicles, ...people, legs, arms, shadow]
-  group.add(...people, legs, arms, shadow)
+  const actors = [...vehicles, ...people, legs, feet, arms, shadow]
+  group.add(...people, legs, feet, arms, shadow)
   for (const actor of [...actors, ...birds]) {
     actor.frustumCulled = false
     actor.instanceMatrix.setUsage(DynamicDrawUsage)
@@ -227,7 +233,10 @@ export function movingScene(
   const traffic = lanes,
     sidewalk = walkers
   const contacts = new Contacts()
-  const reactions = new WeakMap<object, { lag: number; fall: number; yield: number }>()
+  const reactions = new WeakMap<
+    object,
+    { lag: number; fall: number; yield: number; fallYaw: number }
+  >()
   let previous = 0,
     age = 0
   function update(time: number, rider?: Point, lens?: Point, seconds = 0) {
@@ -243,7 +252,7 @@ export function movingScene(
       const { s, model, start, speed, offset } = walker
       let state = reactions.get(walker)
       if (!state) {
-        state = { lag: 0, fall: -10, yield: 0 }
+        state = { lag: 0, fall: -10, yield: 0, fallYaw: 0 }
         reactions.set(walker, state)
       }
       const since = age - state.fall
@@ -277,38 +286,76 @@ export function movingScene(
             kind: 'pedestrian',
             hit: () => {
               state.fall = age
+              state.fallYaw = Math.atan2(rz - p.z, p.x - rx)
             },
           })
       }
-      const stride = Math.sin(((time - state.lag) * Math.abs(speed) + start) * 4.48) * (1 - down)
+      // The planted shoe travels backwards at pavement speed relative to the
+      // hips. During swing the ankle clears the pavement and the knee flexes.
+      const step = 0.46 + 0.107 * Math.abs(speed)
+      const phase = (((time - state.lag) * Math.abs(speed) + start) / (2 * step)) % 1
+      const stride = Math.cos(phase * Math.PI * 2) * (1 - down)
       const y = ground(p.x, p.z) + 0.205
-      const yaw = down ? Math.atan2(rz - p.z, p.x - rx) : -p.angle + (speed < 0 ? Math.PI : 0)
-      dummy.position.set(p.x, y + 0.015, p.z)
+      const heading = -p.angle + (speed < 0 ? Math.PI : 0)
+      const turn = state.fallYaw - heading
+      const yaw = heading + Math.atan2(Math.sin(turn), Math.cos(turn)) * down
+      const sn = Math.sin(yaw),
+        cs = Math.cos(yaw)
+      dummy.position.set(p.x + cs * down * 0.91, y + 0.015, p.z - sn * down * 0.91)
       dummy.rotation.set(0, yaw, 0, 'YXZ')
       shade(1.48 + down * 1.5, 1.04)
-      // Hips rise at mid-stance and dip as the leading heel hits the ground.
       const tilt = -down * 1.48
-      const hip = y + 0.844 - 0.044 * stride ** 2
-      function joint(lateral: number, height: number, swing: number) {
-        const push = -Math.sin(tilt) * height + down * 0.2
+      const sinTilt = Math.sin(tilt),
+        cosTilt = Math.cos(tilt)
+      const hip = 0.858 - 0.063 * stride ** 2
+      const sway = 0.023 * Math.sin(phase * Math.PI * 2) * (1 - down)
+      function joint(lateral: number, height: number, swing: number, forward = 0) {
+        const push = -sinTilt * height + down * 0.2 + cosTilt * forward
         dummy.position.set(
-          p.x + Math.sin(yaw) * lateral + Math.cos(yaw) * push,
-          hip - 0.844 + height * Math.cos(tilt) + 0.165 * down,
-          p.z + Math.cos(yaw) * lateral - Math.sin(yaw) * push,
+          p.x + sn * (lateral + sway) + cs * push,
+          y + height * cosTilt + 0.177 * down + sinTilt * forward,
+          p.z + cs * (lateral + sway) - sn * push,
         )
         dummy.rotation.set(0, yaw, tilt + swing, 'YXZ')
       }
-      joint(0, 0, 0)
+      joint(0, hip - 0.844, -0.031 * (1 - down))
+      // Twist the shoulders toward a nearby rider while stepping aside.
+      const glance = state.yield * Math.sign(speed) * (1 - down)
+      dummy.rotation.y += glance * 0.63 - stride * 0.08
       dummy.updateMatrix()
       mesh.setMatrixAt(mesh.count++, dummy.matrix)
       for (const side of [-1, 1]) {
-        joint(0.088 * side, 0.844, stride * side * 0.375 + down * side * 0.18)
+        const cycle = (phase + (side < 0 ? 0.5 : 0)) % 1
+        const swing = Math.max(0, 2 * cycle - 1)
+        const reach = step * (cycle < 0.5 ? 0.5 - 2 * cycle : swing * swing * (3 - 2 * swing) - 0.5)
+        const lift = 0.065 + 0.129 * Math.sin(swing * Math.PI) ** 2
+        const toe = (1 - down) * reach
+        const bend = Math.acos(Math.min(1, Math.hypot(toe, hip - lift) / (2 * bone)))
+        const axis = Math.atan2(toe, hip - lift) + down * side * 0.09
+        const thigh = axis + bend
+        const shin = axis - bend
+        const width = (0.09 + 0.045 * down) * side
+        joint(width, hip, thigh)
+        dummy.updateMatrix()
+        legs.setMatrixAt(legs.count++, dummy.matrix)
+        const knee = hip - bone * Math.cos(thigh)
+        const travel = bone * Math.sin(thigh)
+        joint(width, knee, shin, travel)
         dummy.updateMatrix()
         legs.setMatrixAt(legs.count++, dummy.matrix)
         joint(
+          width,
+          knee - bone * Math.cos(shin),
+          -0.26 * Math.sin(swing * Math.PI * 2),
+          travel + bone * Math.sin(shin),
+        )
+        dummy.updateMatrix()
+        feet.setMatrixAt(feet.count++, dummy.matrix)
+        joint(
           (0.213 + 0.12 * down) * side,
-          1.324,
-          -stride * side * 0.324 + down * 0.42 + Math.abs(state.yield) * side * 0.45,
+          hip + 0.48,
+          -stride * side * 0.324 + down * 0.42 + Math.abs(glance) * side * 0.45,
+          0.04,
         )
         dummy.updateMatrix()
         arms.setMatrixAt(arms.count++, dummy.matrix)

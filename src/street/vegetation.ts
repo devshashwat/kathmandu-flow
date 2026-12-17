@@ -209,5 +209,5 @@ export function planting(b: Batch, features: Footprint[], paths: Street[], origi
       }
     }
   }
-  return { tree, garden, occupied }
+  return { tree, garden, occupied, reserve }
 }

@@ -90,7 +90,11 @@ export function useRiderInput(s: Session) {
     function visibility() {
       s.sync()
     }
-    const unlock = () => s.unlock()
+    const unlock = () => {
+      if (s.started) s.unlock()
+    }
+    window.addEventListener('click', unlock, true)
+    window.addEventListener('touchend', unlock, true)
     window.addEventListener('pointerdown', unlock)
     window.addEventListener('keydown', unlock)
     window.addEventListener('keydown', key)
@@ -99,6 +103,8 @@ export function useRiderInput(s: Session) {
     window.addEventListener('pagehide', blur)
     document.addEventListener('visibilitychange', visibility)
     return () => {
+      window.removeEventListener('click', unlock, true)
+      window.removeEventListener('touchend', unlock, true)
       window.removeEventListener('pointerdown', unlock)
       window.removeEventListener('keydown', unlock)
       window.removeEventListener('keydown', key)
