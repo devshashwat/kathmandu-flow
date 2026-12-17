@@ -83,3 +83,71 @@ test('a tap starts audible engine audio, resumes after interruption and respects
   await expect.poll(rms, { intervals: [25] }).toBeGreaterThan(0.01)
   await page.evaluate(() => (window as AudioPage).sound.close())
 })
+
+test('only explicit interactions play the local Nepali clips, with no bird or crowd calls', async ({
+  page,
+}) => {
+  // A minimal page on the game origin lets the mixer fetch the actual published MP3s.
+  await page.route('**/audio-test', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<button>Start</button>' }),
+  )
+  await page.goto('./audio-test')
+  await page.addScriptTag({ content: `window.RideSound = ${RideSound.toString()}` })
+  type DialoguePage = AudioPage & { decoded: number; voices: number; notes: number }
+  await page.evaluate(() => {
+    const w = window as DialoguePage
+    w.decoded = w.voices = w.notes = 0
+    const clips = new WeakSet<AudioBuffer>()
+    const decode = AudioContext.prototype.decodeAudioData
+    AudioContext.prototype.decodeAudioData = async function (...args) {
+      const clip = await decode.apply(this, args)
+      clips.add(clip)
+      w.decoded++
+      return clip
+    }
+    const play = AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      if (this.buffer && clips.has(this.buffer)) w.voices++
+      play.apply(this, args)
+    }
+    const note = OscillatorNode.prototype.start
+    OscillatorNode.prototype.start = function (...args) {
+      w.notes++
+      note.apply(this, args)
+    }
+    const sound = (w.sound = new w.RideSound())
+    sound.update(0, true)
+    document.querySelector('button')!.onclick = () => sound.start()
+  })
+  await page.getByRole('button').tap()
+  await expect.poll(() => page.evaluate(() => (window as DialoguePage).decoded)).toBe(13)
+  expect(
+    await page.evaluate(async () => {
+      const w = window as DialoguePage
+      w.notes = 0
+      w.sound.ambient(0, 12)
+      await Promise.resolve()
+      return [w.notes, w.voices]
+    }),
+  ).toEqual([0, 0])
+  for (const event of ['accept', 'pickup', 'delivery'] as const) {
+    await page.evaluate((step) => (window as DialoguePage).sound.dialogue(step), event)
+  }
+  expect(
+    await page.evaluate(async () => {
+      const w = window as DialoguePage
+      w.sound.dialogue('accept')
+      w.sound.mute(true)
+      w.sound.mute(false)
+      w.sound.dialogue('pickup')
+      w.sound.update(0, false)
+      await Promise.resolve()
+      const before = w.voices
+      w.sound.police()
+      w.sound.police()
+      await Promise.resolve()
+      w.sound.close()
+      return [before, w.voices]
+    }),
+  ).toEqual([3, 4])
+})

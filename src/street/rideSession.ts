@@ -25,7 +25,7 @@ import {
 } from './dispatch'
 import type { createView } from './view'
 import type { Ride } from './riding'
-import { RideSound } from './rideSound'
+import { RideSound, type Dialogue } from './rideSound'
 
 export type Page =
   | 'ride'
@@ -352,7 +352,7 @@ export class Session {
     accept(this.profile, job)
     this.refreshRoute()
     this.open('ride')
-    this.soundCue(false)
+    this.soundCue('accept')
   }
   waypoint(dest?: Waypoint) {
     this.nextOffer = 0
@@ -393,7 +393,6 @@ export class Session {
     if (!result) return
     this.clear()
     this.refreshRoute()
-    this.soundCue(!result.pickup)
     if (result.pickup) {
       this.toast('Collected · ' + this.goal?.name)
     } else {
@@ -418,6 +417,7 @@ export class Session {
         this.open('complete')
       }
     }
+    this.soundCue(result.pickup ? 'pickup' : 'delivery')
     this.save()
     this.view?.refresh()
     this.render()
@@ -440,12 +440,12 @@ export class Session {
     this.open('ride')
     this.toast('Back on ' + n.name)
   }
-  private soundCue(reward: boolean) {
+  private soundCue(event: Dialogue) {
     if (this.profile.sound) {
       this.sound.start()
-      this.sound.cue(reward)
+      this.sound.dialogue(event)
     }
-    if (!this.reduced) navigator.vibrate?.(reward ? [45, 50, 45] : 30)
+    if (!this.reduced) navigator.vibrate?.(event === 'delivery' ? [45, 50, 45] : 30)
   }
   engineLevel(value: number) {
     this.sound.setEngineVolume(value)

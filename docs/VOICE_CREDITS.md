@@ -1,21 +1,31 @@
-# Nepali street dialogue
+# Nepali game dialogue
 
-The seven clips in `street/voices/` feature original game dialogue synthesized offline for Kathmandu Flow. The police line is fictional. The game plays the files locally without requesting a microphone or contacting a speech service.
+Each order uses one row group below. A shopkeeper answers on the phone when the rider accepts an order and speaks in person at pickup. A different voice greets the rider at the gate. The officer speaks once on arrival after the fifth fall. These are fictional exchanges. The game plays local audio files and never needs a microphone or a speech service.
 
-| File         | Nepali script           | English meaning                     | Piper speaker |
-| ------------ | ----------------------- | ----------------------------------- | ------------- |
-| `1.mp3`      | नमस्ते दाइ, के छ खबर?      | Hi dai, how are things?             | 2             |
-| `2.mp3`      | दिदी, दुई कप चिया है।     | Didi, two cups of tea, please.      | 5             |
-| `3.mp3`      | ल, फेरि भेटौँला है।         | All right, see you again.           | 1             |
-| `4.mp3`      | ओहो, आज त कति भीड!      | Wow, it’s crowded today!            | 13            |
-| `5.mp3`      | तातो तातो मोमो छ है!     | Hot momos here!                     | 4             |
-| `6.mp3`      | के छ साथी, कता हिँडेको?    | Hey friend, where are you headed?   | 16            |
-| `police.mp3` | रोक्नुस्। मापसे जाँच गर्नुपर्छ। | Stop. We need to check for alcohol. | 3             |
+| File in `street/voices/` | Line                     | Meaning                                | Voice  |
+| ------------------------ | ------------------------ | -------------------------------------- | ------ |
+| `accept-1.mp3`           | तयार भयो है दाइ।          | It’s ready, dai.                       | Female |
+| `pickup-1.mp3`           | ल दाइ, यो लिनुस् है।        | Here you go, dai.                      | Female |
+| `delivery-1.mp3`         | धन्यवाद दाइ।              | Thanks, dai.                           | Male   |
+| `accept-2.mp3`           | हजुर, लिन आउनुस् है।         | Sure, come pick it up.                 | Male   |
+| `pickup-2.mp3`           | ल दाइ, बिस्तारै जानुस् है।    | Take it easy on the road, dai.         | Male   |
+| `delivery-2.mp3`         | ल, धन्यवाद दाइ।           | All right, thanks, dai.                | Female |
+| `accept-3.mp3`           | हजुर, अर्डर तयार भयो।      | Yes, the order’s ready.                | Female |
+| `pickup-3.mp3`           | ल, यो हजुरको अर्डर।        | Here’s your order.                     | Female |
+| `delivery-3.mp3`         | ए, आइपुग्नुभयो? धन्यवाद है।   | Oh, you’re here? Thank you!            | Male   |
+| `accept-4.mp3`           | दाइ, लिन आउनुस् है।         | Come pick it up, dai.                  | Male   |
+| `pickup-4.mp3`           | ल दाइ, हजुरको अर्डर।       | Here’s your order, dai.                | Male   |
+| `delivery-4.mp3`         | धेरै धन्यवाद है।             | Thanks so much.                        | Female |
+| `check.mp3`              | मापसे जाँच हो, यता फुक्नुस् त। | It’s a breath test. Blow here, please. | Male   |
 
-## Credits and reuse
+“Dai” means older brother and is also a friendly, respectful way to address a man.
 
-Kathmandu Flow makes these audio files available under [Creative Commons Attribution-ShareAlike 4.0 International](https://creativecommons.org/licenses/by-sa/4.0/). When sharing or adapting the clips, retain attribution and a license link, identify any changes, and share adaptations under the same license.
+## Production and attribution
 
-- The Nepali training data comes from [Google’s multi-speaker Nepali TTS corpus, OpenSLR SLR43](https://www.openslr.org/43/), copyright 2016, 2017, 2018 Google LLC, licensed under CC BY-SA 4.0.
-- The [Piper ne_NP-google-medium model card](https://huggingface.co/rhasspy/piper-voices/blob/614fc090ceb399b07c52e6c9e4c8cc6523a44b9f/ne/ne_NP/google/medium/MODEL_CARD) documents the training process and underlying Hi-Fi TTS base model. The game distributes only the rendered dialogue.
-- On December 17, 2026, Piper TTS 1.9.2 synthesized the lines. FFmpeg 7.1.5 trimmed and faded the ends, filtered the voices, normalized loudness to approximately −20 LUFS and encoded 22,050 Hz mono MP3s at 56 kbps.
+Kathmandu Flow synthesized original dialogue offline with [Nepal Get Online’s ngo-nepali-tts-v1](https://huggingface.co/nepalgetonline/ngo-nepali-tts-v1/tree/132298821d48a5b49bcd762da1db0fa219311442), copyright 2026 Nepal Get Online Pvt. Ltd., using its built-in `nepal_female` and `nepal_male` voices. This Nepali fine-tune of [Qwen3-TTS](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-Base) is licensed under [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0). See the model’s [upstream credits and training details](https://huggingface.co/nepalgetonline/ngo-nepali-tts-v1/blob/132298821d48a5b49bcd762da1db0fa219311442/NOTICE).
+
+- The studio voices come from the filtered Nepali subset of [Rasa](https://huggingface.co/datasets/ai4bharat/Rasa), copyright AI4Bharat, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Varadhan, Sankar, Raju and Khapra (2024), _Rasa: Building Expressive Speech Synthesis Systems for Indian Languages in Low-resource Settings_, Interspeech.
+- Additional Nepali training data comes from [Mozilla Common Voice 22.0](https://huggingface.co/datasets/fsicoli/common_voice_22_0), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+- We used qwen-tts 0.1.1 in CustomVoice mode with automatic language selection, temperature 0.7 and top-p 0.9. FFmpeg trimmed and faded each clip, filtered the phone and in-person lines separately, adjusted loudness and encoded 24 kHz mono MP3s at 80 kbps. The game distributes only the rendered clips.
+
+Kathmandu Flow releases these audio files under [Creative Commons Attribution-ShareAlike 4.0 International](https://creativecommons.org/licenses/by-sa/4.0/). Retain attribution and the license link, identify changes and share adaptations under the same license.

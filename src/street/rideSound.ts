@@ -2,6 +2,8 @@
 // gesture. Some WebKit builds also interrupt a running context after app switches.
 type MediaSession = { type: string }
 
+export type Dialogue = 'accept' | 'pickup' | 'delivery'
+
 export class RideSound {
   private c?: AudioContext
   private master?: GainNode
@@ -11,12 +13,13 @@ export class RideSound {
   private noise?: AudioBuffer
   private running = false
   private brake = false
-  private nextBird = 0
   private nextTraffic = 0
-  private nextVoice = 0
-  private voiceIndex = Math.floor(Math.random() * 6)
+  private nextFootsteps = 0
+  private readonly variants = 4
+  private order = Math.floor(Math.random() * this.variants)
   private speech?: AudioBufferSourceNode
-  private clips = new Map<string, AudioBuffer>()
+  private speechId = 0
+  private clips = new Map<string, Promise<AudioBuffer | undefined>>()
   private spokenToPolice = false
   private engine?: GainNode
   engineVolume = 40
@@ -26,23 +29,41 @@ export class RideSound {
     if (this.c) this.engine?.gain.setTargetAtTime(this.engineVolume / 100, this.c.currentTime, 0.04)
   }
   private loadVoices(c: AudioContext) {
-    // Local short clips. A slow or missing clip never stalls the ride.
-    const names = ['police', '1', '2', '3', '4', '5', '6']
+    // Preload short, local replies while the street loads. Never block gameplay.
+    const names = ['check']
+    for (const event of ['accept', 'pickup', 'delivery'])
+      for (let i = 1; i <= this.variants; i++) names.push(event + '-' + i)
     for (const name of names) {
-      void fetch('./street/voices/' + name + '.mp3')
+      const clip = fetch('./street/voices/' + name + '.mp3')
         .then(async (response) => {
-          if (!response.ok || c !== this.c) return
-          const clip = await c.decodeAudioData(await response.arrayBuffer())
-          if (this.c === c) this.clips.set(name, clip)
+          if (response.ok && c === this.c) return c.decodeAudioData(await response.arrayBuffer())
         })
-        .catch(() => {})
+        .catch(() => undefined)
+      this.clips.set(name, clip)
     }
   }
-  private speak(name: string, gain: number) {
-    const c = this.c,
-      clip = this.clips.get(name)
-    if (!c || !clip || this.status !== 'running' || !this.master) return
+  private stopSpeech() {
+    this.speechId++
     this.speech?.stop()
+    this.speech = undefined
+  }
+  private async speak(name: string, gain: number) {
+    if (!this.c || this.muted) return
+    this.stopSpeech()
+    const id = this.speechId,
+      start = performance.now(),
+      c = this.c
+    const clip = await this.clips.get(name)
+    // An early tap can beat decoding. Discard late replies and cancelled interactions.
+    if (
+      !clip ||
+      this.speechId !== id ||
+      c !== this.c ||
+      performance.now() - start > 1200 ||
+      this.status !== 'running' ||
+      !this.master
+    )
+      return
     const source = c.createBufferSource(),
       level = c.createGain()
     this.speech = source
@@ -52,12 +73,18 @@ export class RideSound {
     source.onended = () => {
       if (this.speech === source) this.speech = undefined
     }
-    source.start()
+    source.start(c.currentTime + 0.12)
+  }
+  dialogue(event: Dialogue) {
+    // The shopkeeper who takes the call also hands over the order.
+    if (event === 'accept') this.order = (this.order + 1) % this.variants
+    this.cue(event === 'delivery', 0.05)
+    void this.speak(event + '-' + (this.order + 1), event === 'accept' ? 0.67 : 0.82)
   }
   police() {
     if (this.spokenToPolice) return
     this.spokenToPolice = true
-    this.speak('police', 0.85)
+    void this.speak('check', 0.85)
   }
   private lastSpeed = 0
   private throttle = false
@@ -202,7 +229,7 @@ export class RideSound {
     b.stop(t + length)
   }
   update(kmh: number, enabled: boolean, braking = false, throttle = false) {
-    if (!enabled && this.running) this.speech?.stop()
+    if (!enabled && this.running) this.stopSpeech()
     this.running = enabled
     const speed = Math.min(Math.abs(kmh), 90)
     const previousBrake = this.brake
@@ -229,31 +256,15 @@ export class RideSound {
   ambient(cars: number, people: number) {
     const t = this.c?.currentTime
     if (t === undefined || !this.running || this.status !== 'running') return
-    if (t > this.nextBird) {
-      const note = 1760 + Math.random() * 620
-      this.tone(note, note * 1.5, 0.19, 0.075)
-      this.tone(note * 1.28, note * 0.9, 0.22, 0.066, 0.19)
-      this.tone(note, note * 1.52, 0.13, 0.058, 0.39)
-      this.nextBird = t + 4 + Math.random() * 8
-    }
     if (cars && t > this.nextTraffic) {
       this.tone(170, 75, 0.94, 0.075, 0, 'triangle', 0.45)
       this.burst(720, 0.95, 0.26)
       if (Math.random() < 0.38) this.horn(0.06)
       this.nextTraffic = t + 2 + Math.random() * 4
     }
-    if (people && t > this.nextVoice && !this.speech) {
+    if (people && t > this.nextFootsteps && !this.speech) {
       for (let i = 0; i < 4; i++) this.burst(470 + i * 65, 0.14, 0.14, i * 0.35)
-      const ready = Array.from(this.clips.keys())
-        .filter((key) => key !== 'police')
-        .sort()
-      if (!ready.length) {
-        this.nextVoice = t + 2
-        return
-      }
-      const name = ready[this.voiceIndex++ % ready.length]
-      this.speak(name, 0.34 - Math.min(0.22, Math.abs(this.lastSpeed) * 0.0035))
-      this.nextVoice = t + 12 + Math.random() * 10
+      this.nextFootsteps = t + 12 + Math.random() * 10
     }
   }
   horn(level = 0.225) {
@@ -278,15 +289,16 @@ export class RideSound {
   tap() {
     this.tone(590, 340, 0.072, 0.12)
   }
-  cue(done: boolean) {
+  cue(done: boolean, level = 0.21) {
     for (const [i, hz] of (done ? [523, 659, 784] : [500, 690]).entries())
-      this.tone(hz, hz, 0.4, 0.21, i * 0.085)
+      this.tone(hz, hz, 0.4, level, i * 0.085)
   }
   test() {
     this.start()
     this.cue(true)
   }
   mute(on: boolean) {
+    if (on) this.stopSpeech()
     this.muted = on
     if (this.c && this.master) {
       this.playback(!on)
@@ -295,6 +307,7 @@ export class RideSound {
     this.onChange?.()
   }
   close() {
+    this.stopSpeech()
     if (this.c) {
       this.c.onstatechange = null
       if (this.c.state !== 'closed') void this.c.close().catch(() => {})
@@ -307,10 +320,9 @@ export class RideSound {
     this.wind = undefined
     this.noise = undefined
     this.engine = undefined
-    this.speech = undefined
     this.clips.clear()
     this.spokenToPolice = false
     this.failed = false
-    this.nextBird = this.nextTraffic = this.nextVoice = 0
+    this.nextTraffic = this.nextFootsteps = 0
   }
 }
