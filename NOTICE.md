@@ -306,3 +306,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 ## Nepali game dialogue
 
 The synthesized voice clips use [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). See [voice credits and translations](docs/VOICE_CREDITS.md) for attribution.
+
+## Ride music
+
+“Valley Morning” (`street/valley-flute.mp3`) is an original composition for Kathmandu Flow. The flute uses [SP-Bamboo-Flute](https://github.com/NeoSoundFonts/SP-Bamboo-Flute/tree/bffe30a67a29c8b2dc691e1a45af78b801d57ce6) individual notes recorded by Simone Piervergili and released under [CC0 1.0](https://github.com/NeoSoundFonts/SP-Bamboo-Flute/blob/bffe30a67a29c8b2dc691e1a45af78b801d57ce6/LICENSE). We retuned and sequenced the notes, shaped the breaths and slides, and added synthesized plucked strings and reverb.

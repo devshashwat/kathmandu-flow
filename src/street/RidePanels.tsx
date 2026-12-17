@@ -1,7 +1,7 @@
 import { fallLimit } from './impact'
 import { SoundButtons } from './StartRide'
 import { address, restaurants } from './deliverySites'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { fare, meters, elapsed, rank, shiftSize, titles, type Job } from './dispatch'
 import { I } from './RideIcon'
 import type { Session } from './rideSession'
@@ -178,6 +178,33 @@ function Menu({ s }: { s: Session }) {
     </>
   )
 }
+function VolumeSlider({
+  label,
+  value,
+  onChange,
+}: {
+  label: string
+  value: number
+  onChange: (value: number) => void
+}) {
+  const id = useId()
+  return (
+    <>
+      <label htmlFor={id}>{label}</label>
+      <input
+        id={id}
+        type="range"
+        min="0"
+        max="100"
+        step="5"
+        value={value}
+        aria-valuetext={value + '%'}
+        onChange={(event) => onChange(event.currentTarget.valueAsNumber)}
+      />
+      <span aria-hidden="true">{value}%</span>
+    </>
+  )
+}
 function Settings({ s }: { s: Session }) {
   const p = s.profile,
     l = rank(p.xp)
@@ -212,20 +239,18 @@ function Settings({ s }: { s: Session }) {
           <b>{meters(p.distance)}</b>Distance
         </div>
       </div>
-      <label className="engine-level">
-        <span>Bike volume</span>
-        <input
-          type="range"
-          min="0"
-          max="100"
-          step="5"
+      <div className="ride-volume">
+        <VolumeSlider
+          label="Bike volume"
           value={s.sound.engineVolume}
-          aria-label="Bike volume"
-          aria-valuetext={s.sound.engineVolume + '%'}
-          onChange={(event) => s.engineLevel(event.currentTarget.valueAsNumber)}
+          onChange={(value) => s.engineLevel(value)}
         />
-        <output>{s.sound.engineVolume}%</output>
-      </label>
+        <VolumeSlider
+          label="Flute volume"
+          value={s.sound.musicVolume}
+          onChange={(value) => s.musicLevel(value)}
+        />
+      </div>
       <SoundButtons s={s} />
       <div className="panel-buttons">
         <button onClick={() => s.open('orders')}>
@@ -279,7 +304,7 @@ function Settings({ s }: { s: Session }) {
       </p>
       <small className="save-hint">
         {s.saving
-          ? 'Reloading starts fresh. Only leaderboard scores and sound preference stay on this device.'
+          ? 'Reloading starts a fresh ride. This device keeps your scores and sound settings.'
           : 'Saving unavailable. Keep this page open to retain progress.'}
       </small>
     </>

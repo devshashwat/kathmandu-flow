@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added original bamboo flute music in Delivery and Explore with a separate volume slider. It fades under speech and resumes where you paused.
 - Removed bird calls and background conversations. New Nepali lines play only on order acceptance, pickup, delivery and the traffic officer’s arrival. Softened the confirmation chime under dialogue.
 - Simplified the opening and loading screens. Softened the bike engine and added a separate engine volume setting.
 - Added a warning after four falls and a traffic police Ma Pa Se check on the fifth. The ride ends until the player restarts.

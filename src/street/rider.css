@@ -1275,23 +1275,23 @@
   }
 }
 
-.engine-level {
-  display: flex;
+.ride-volume {
+  display: grid;
+  grid-template-columns: max-content minmax(60px, 1fr) 3em;
   align-items: center;
-  gap: 12px;
+  column-gap: 12px;
   font-size: 15px;
   font-weight: 620;
 }
-.engine-level input {
-  flex: 1 1 0;
-  min-width: 60px;
-  height: 44px;
+.ride-volume input {
+  width: 100%;
+  margin: 0;
+  height: 48px;
   accent-color: var(--gold);
   touch-action: pan-y;
 }
-.engine-level output {
+.ride-volume span {
   color: var(--gold);
-  min-width: 44px;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }

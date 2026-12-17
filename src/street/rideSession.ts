@@ -157,6 +157,8 @@ export class Session {
     try {
       const volume = localStorage.getItem(key + '.engine')
       if (volume !== null) this.sound.setEngineVolume(Number(volume))
+      const music = localStorage.getItem(key + '.music')
+      if (music !== null) this.sound.setMusicVolume(Number(music))
       const prior = restore(
         localStorage.getItem(key + '.scores') ?? localStorage.getItem(key),
         this.nav.stops,
@@ -302,6 +304,7 @@ export class Session {
       this.profile.scores = scores
       localStorage.setItem(key + '.scores', JSON.stringify({ ...freshRide(), scores }))
       localStorage.setItem(key + '.engine', String(this.sound.engineVolume))
+      localStorage.setItem(key + '.music', String(this.sound.musicVolume))
       localStorage.setItem(key + '.mute', this.profile.sound ? '0' : '1')
       this.saving = true
     } catch {
@@ -449,6 +452,11 @@ export class Session {
   }
   engineLevel(value: number) {
     this.sound.setEngineVolume(value)
+    this.save()
+    this.render()
+  }
+  musicLevel(value: number) {
+    this.sound.setMusicVolume(value)
     this.save()
     this.render()
   }

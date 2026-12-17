@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { RideSound } from '../../src/street/rideSound'
 
 test.use({ hasTouch: true, isMobile: true })
@@ -9,12 +9,7 @@ type AudioPage = typeof window & {
   meter: AnalyserNode
 }
 
-test('a tap starts audible engine audio, resumes after interruption and respects mute', async ({
-  page,
-}) => {
-  // Run the real mixer without a WebGL scene, including on static preview builds.
-  await page.setContent('<button>Start ride</button>')
-  await page.addScriptTag({ content: `window.RideSound = ${RideSound.toString()}` })
+async function installMeter(page: Page) {
   await page.evaluate(() => {
     const w = window as AudioPage
     // Measure samples delivered to the destination, excluding the deep bass
@@ -33,8 +28,28 @@ test('a tap starts audible engine audio, resumes after interruption and respects
         Object.defineProperty(this, 'destination', { value: speaker })
       }
     }
+  })
+  return () =>
+    page.evaluate(() => {
+      const meter = (window as AudioPage).meter
+      const samples = new Float32Array(meter.fftSize)
+      meter.getFloatTimeDomainData(samples)
+      return Math.sqrt(samples.reduce((sum, value) => sum + value * value, 0) / samples.length)
+    })
+}
+
+test('a tap starts audible engine audio, resumes after interruption and respects mute', async ({
+  page,
+}) => {
+  // Run the real mixer without a WebGL scene, including on static preview builds.
+  await page.setContent('<button>Start ride</button>')
+  await page.addScriptTag({ content: `window.RideSound = ${RideSound.toString()}` })
+  const rms = await installMeter(page)
+  await page.evaluate(() => {
+    const w = window as AudioPage
     const button = document.querySelector('button')!
     const sound = (w.sound = new w.RideSound())
+    sound.setMusicVolume(0)
     sound.onChange = () => {
       button.dataset.state = sound.status
     }
@@ -42,13 +57,6 @@ test('a tap starts audible engine audio, resumes after interruption and respects
     button.onclick = () => sound.start()
   })
   const start = page.getByRole('button')
-  const rms = () =>
-    page.evaluate(() => {
-      const meter = (window as AudioPage).meter
-      const samples = new Float32Array(meter.fftSize)
-      meter.getFloatTimeDomainData(samples)
-      return Math.sqrt(samples.reduce((sum, value) => sum + value * value, 0) / samples.length)
-    })
   await start.tap()
   await expect(start).toHaveAttribute('data-state', 'running')
   // Keep a quiet, audible idle on a small speaker. Also guard against
@@ -116,6 +124,7 @@ test('only explicit interactions play the local Nepali clips, with no bird or cr
       note.apply(this, args)
     }
     const sound = (w.sound = new w.RideSound())
+    sound.setMusicVolume(0)
     sound.update(0, true)
     document.querySelector('button')!.onclick = () => sound.start()
   })
@@ -150,4 +159,67 @@ test('only explicit interactions play the local Nepali clips, with no bird or cr
       return [before, w.voices]
     }),
   ).toEqual([3, 4])
+})
+
+test('the flute follows ride playback, ducks for dialogue and resumes in place', async ({
+  page,
+}) => {
+  await page.route('**/audio-test', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<button>Start</button>' }),
+  )
+  await page.goto('./audio-test')
+  await page.addScriptTag({ content: `window.RideSound = ${RideSound.toString()}` })
+  const rms = await installMeter(page)
+  type MusicPage = AudioPage & { offsets: number[] }
+  let downloads = 0
+  page.on('request', (request) => {
+    if (request.url().endsWith('/street/valley-flute.mp3')) downloads++
+  })
+  await page.evaluate(() => {
+    const w = window as MusicPage
+    w.offsets = []
+    const play = AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      // Exclude the engine's two-second wind noise buffer.
+      if (this.loop && this.buffer && this.buffer.duration > 2) w.offsets.push(args[1] ?? 0)
+      play.apply(this, args)
+    }
+    w.sound = new w.RideSound()
+    w.sound.setEngineVolume(0)
+    document.querySelector('button')!.onclick = () => w.sound.start()
+  })
+  await page.getByRole('button').tap()
+  expect(await page.evaluate(() => (window as MusicPage).sound.musicVolume)).toBe(25)
+  expect(await rms()).toBeLessThan(0.0001)
+  expect(downloads).toBe(0)
+
+  // A real song has rests. Read its own gain for ducking so dialogue and
+  // silence in the recording cannot masquerade as a volume change.
+  const gain = () => page.evaluate(() => (window as MusicPage).sound['music']?.level.gain.value)
+  await page.evaluate(() => (window as MusicPage).sound.update(0, true))
+  await expect.poll(rms, { timeout: 12000, intervals: [100] }).toBeGreaterThan(0.001)
+  await expect.poll(gain).toBeGreaterThan(0.2)
+  await page.evaluate(() => (window as MusicPage).sound.dialogue('pickup'))
+  await expect.poll(gain, { intervals: [50] }).toBeLessThan(0.08)
+  await expect.poll(gain).toBeGreaterThan(0.2)
+
+  await page.evaluate(() => (window as MusicPage).sound.update(0, false))
+  await expect.poll(rms).toBeLessThan(0.0001)
+  expect(await gain()).toBeUndefined()
+  await page.evaluate(() => (window as MusicPage).sound.update(0, true))
+  const offsets = await page.evaluate(() => (window as MusicPage).offsets)
+  expect(offsets).toHaveLength(2)
+  expect(offsets[0]).toBe(0)
+  expect(offsets[1]).toBeGreaterThan(0)
+  await expect.poll(gain).toBeGreaterThan(0.2)
+  await page.evaluate(() => (window as MusicPage).sound.mute(true))
+  await expect.poll(rms).toBeLessThan(0.0001)
+  expect(await gain()).toBeUndefined()
+  await page.evaluate(() => (window as MusicPage).sound.mute(false))
+  await expect.poll(gain).toBeGreaterThan(0.2)
+  await page.evaluate(() => (window as MusicPage).sound.setMusicVolume(0))
+  await expect.poll(rms).toBeLessThan(0.0001)
+  expect(await gain()).toBeUndefined()
+  expect(downloads).toBe(1)
+  await page.evaluate(() => (window as MusicPage).sound.close())
 })

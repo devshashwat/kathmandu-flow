@@ -28,6 +28,64 @@ export class RideSound {
     this.engineVolume = Math.min(100, Math.max(0, percent))
     if (this.c) this.engine?.gain.setTargetAtTime(this.engineVolume / 100, this.c.currentTime, 0.04)
   }
+  private track?: AudioBuffer
+  private loadingMusic = false
+  private music?: { source: AudioBufferSourceNode; level: GainNode; started: number }
+  private musicOffset = 0
+  musicVolume = 25
+  setMusicVolume(percent: number) {
+    if (!Number.isFinite(percent)) return
+    this.musicVolume = Math.min(100, Math.max(0, percent))
+    this.syncMusic()
+  }
+  private async loadMusic(c: AudioContext) {
+    this.loadingMusic = true
+    try {
+      const response = await fetch('./street/valley-flute.mp3')
+      if (!response.ok || this.c !== c) return
+      const track = await c.decodeAudioData(await response.arrayBuffer())
+      if (this.c !== c) return
+      this.track = track
+      this.syncMusic()
+    } catch {
+      // A missing soundtrack must never block the ride or the other sounds.
+    } finally {
+      if (this.c === c) this.loadingMusic = false
+    }
+  }
+  private syncMusic() {
+    const c = this.c
+    if (!c || !this.master) return
+    const now = c.currentTime
+    if (!this.running || this.muted || !this.musicVolume) {
+      if (this.music) {
+        const { source, level, started } = this.music
+        this.musicOffset = (now - started) % source.buffer!.duration
+        level.gain.setTargetAtTime(0, now, 0.025)
+        source.stop(now + 0.15)
+        this.music = undefined
+      }
+      return
+    }
+    // Load on the first ride, never for a sound test or a disabled soundtrack.
+    if (!this.track) {
+      if (!this.loadingMusic) void this.loadMusic(c)
+      return
+    }
+    if (!this.music) {
+      const source = c.createBufferSource()
+      const level = c.createGain()
+      level.gain.value = 0
+      source.buffer = this.track
+      source.loop = true
+      source.connect(level).connect(this.master)
+      source.start(now, this.musicOffset)
+      this.music = { source, level, started: now - this.musicOffset }
+    }
+    // Lower the flute before the first word and let it return gradually.
+    const volume = (this.musicVolume / 100) * (this.speech ? 0.2 : 1)
+    this.music.level.gain.setTargetAtTime(volume, now, this.speech ? 0.035 : 0.25)
+  }
   private loadVoices(c: AudioContext) {
     // Preload short, local replies while the street loads. Never block gameplay.
     const names = ['check']
@@ -44,8 +102,11 @@ export class RideSound {
   }
   private stopSpeech() {
     this.speechId++
-    this.speech?.stop()
-    this.speech = undefined
+    if (this.speech) {
+      this.speech.stop()
+      this.speech = undefined
+      this.syncMusic()
+    }
   }
   private async speak(name: string, gain: number) {
     if (!this.c || this.muted) return
@@ -67,11 +128,15 @@ export class RideSound {
     const source = c.createBufferSource(),
       level = c.createGain()
     this.speech = source
+    this.syncMusic()
     source.buffer = clip
     level.gain.value = gain
     source.connect(level).connect(this.master)
     source.onended = () => {
-      if (this.speech === source) this.speech = undefined
+      if (this.speech === source) {
+        this.speech = undefined
+        this.syncMusic()
+      }
     }
     source.start(c.currentTime + 0.12)
   }
@@ -129,6 +194,7 @@ export class RideSound {
         this.failed = false
         // The ride may already have started before its first input.
         this.update(this.lastSpeed, this.running, this.brake, this.throttle)
+        this.syncMusic()
       }
       const c = this.c
       if (c.state !== 'running') {
@@ -229,8 +295,11 @@ export class RideSound {
     b.stop(t + length)
   }
   update(kmh: number, enabled: boolean, braking = false, throttle = false) {
-    if (!enabled && this.running) this.stopSpeech()
-    this.running = enabled
+    if (enabled !== this.running) {
+      if (!enabled) this.stopSpeech()
+      this.running = enabled
+      this.syncMusic()
+    }
     const speed = Math.min(Math.abs(kmh), 90)
     const previousBrake = this.brake
     this.lastSpeed = speed
@@ -300,6 +369,7 @@ export class RideSound {
   mute(on: boolean) {
     if (on) this.stopSpeech()
     this.muted = on
+    this.syncMusic()
     if (this.c && this.master) {
       this.playback(!on)
       this.master.gain.setTargetAtTime(on ? 0 : 1, this.c.currentTime, 0.01)
@@ -320,6 +390,10 @@ export class RideSound {
     this.wind = undefined
     this.noise = undefined
     this.engine = undefined
+    this.music = undefined
+    this.track = undefined
+    this.musicOffset = 0
+    this.loadingMusic = false
     this.clips.clear()
     this.spokenToPolice = false
     this.failed = false

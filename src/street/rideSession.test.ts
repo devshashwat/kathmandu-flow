@@ -6,7 +6,7 @@ import { valleyRoads } from './navigation'
 const roads = valleyRoads(
   JSON.parse(readFileSync('public/data/network/kathmandu-network.json', 'utf8')).roads,
 )
-describe('Traffic stops', () => {
+describe('Ride sessions', () => {
   beforeEach(() => {
     const data = new Map<string, string>()
     vi.stubGlobal('document', { hidden: false })
@@ -17,6 +17,25 @@ describe('Traffic stops', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true }))
   })
   afterEach(() => vi.unstubAllGlobals())
+  it('remembers flute volume across rides independently of the engine and master mute', () => {
+    const first = new Session(roads)
+    expect(first.sound.musicVolume).toBe(25)
+    first.engineLevel(60)
+    first.musicLevel(0)
+    first.teardown()
+    const next = new Session(roads)
+    expect(next.sound.musicVolume).toBe(0)
+    expect(next.sound.engineVolume).toBe(60)
+    expect(next.profile.sound).toBe(true)
+    next.toggleSound()
+    next.musicLevel(35)
+    next.teardown()
+    const muted = new Session(roads)
+    expect(muted.sound.musicVolume).toBe(35)
+    expect(muted.sound.engineVolume).toBe(60)
+    expect(muted.profile.sound).toBe(false)
+    muted.teardown()
+  })
   it.each([false, true])(
     'ends play on the fifth fall only, including free ride (%s)',
     (explore) => {

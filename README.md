@@ -30,7 +30,11 @@ A hard crash knocks you off the bike and breaks your streak. Hitting a pedestria
 
 **Every page load starts a fresh ride.** Open Pause (Esc) for **Restart game** or **End game**. Only completed shift scores and the sound settings carry over in this browser. Friends on different devices play independently. There is no account or shared online leaderboard.
 
-Use **Pause → Settings & controls → Bike volume** to change the engine independently. The default is 40%. At 0% you can still hear street sounds, notifications and [Nepali dialogue](docs/VOICE_CREDITS.md). The shopkeeper speaks when you accept an order and collect it. The customer replies when you deliver it. The officer speaks once on arrival. Passing pedestrians stay quiet.
+Open **Pause → Settings & controls** to adjust **Bike volume** (40% by default) or **Flute volume** (25%). Set either to 0% to silence it while keeping street sounds, notifications and [Nepali dialogue](docs/VOICE_CREDITS.md). Both sliders remember your settings on this device.
+
+[Valley Morning](public/street/valley-flute.mp3) is an original bamboo flute melody for Delivery and Explore. The music gets quieter when someone speaks and resumes in place after a pause.
+
+The shopkeeper speaks when you accept an order and collect it. The customer replies when you deliver it. The officer speaks once on arrival. Passing pedestrians stay quiet.
 
 Tap **Test sound** for a three-note chime. The speaker button toggles sound. The horn button honks. If the browser pauses audio, use **Tap for sound** or go to **Pause → Settings & controls → Test sound**. On a phone, check media volume and where audio is playing. The game synthesizes engine, brake, impact, notification and street sounds using Web Audio.
 
