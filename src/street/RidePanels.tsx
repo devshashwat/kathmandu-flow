@@ -196,7 +196,7 @@ function VolumeSlider({
         type="range"
         min="0"
         max="100"
-        step="5"
+        step="1"
         value={value}
         aria-valuetext={value + '%'}
         onChange={(event) => onChange(event.currentTarget.valueAsNumber)}
