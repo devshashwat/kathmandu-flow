@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Contacts } from './impact'
 import { atRest, advance } from './riding'
-import { advanceWalk } from './walking'
+import { advanceWalk, Gait } from './walking'
 
 function trace(fps: number, x: number, z: number, yaw: number, run = false) {
   const m = atRest()
@@ -77,4 +77,16 @@ describe('explore on foot', () => {
     advance(m, 0.08, 0, 0, false, () => true)
     expect(m.steering).toBe(0)
   })
+})
+
+it('ties each footfall to travelled distance even after stopping against a wall', () => {
+  const gait = new Gait()
+  expect(gait.advance(0.7, false)).toBe(false)
+  const phase = gait.phase
+  for (let i = 0; i < 100; i++) expect(gait.advance(0, false)).toBe(false)
+  expect(gait.phase).toBe(phase)
+  expect(gait.advance(0.2, false)).toBe(true)
+  expect(gait.advance(0.6, true)).toBe(false)
+  expect(gait.advance(0.6, true)).toBe(false)
+  expect(gait.advance(0.2, true)).toBe(true)
 })

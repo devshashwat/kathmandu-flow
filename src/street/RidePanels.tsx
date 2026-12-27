@@ -173,6 +173,14 @@ function Menu({ s }: { s: Session }) {
       <button className="honey" onClick={() => s.back()}>
         {s.onFoot ? 'Resume walk' : 'Resume ride'}
       </button>
+      <button
+        className="glass lighting"
+        aria-pressed={!!s.ride.goldenHour}
+        aria-label="Golden hour"
+        onClick={() => s.toggleLighting()}
+      >
+        <I name="sun" size={20} /> Golden hour <strong>{s.ride.goldenHour ? 'On' : 'Off'}</strong>
+      </button>
       <button className="glass" onClick={() => s.open('restart')}>
         Restart game
       </button>
@@ -247,6 +255,15 @@ function Settings({ s }: { s: Session }) {
           <b>{meters(p.distance)}</b>Distance
         </div>
       </div>
+      <button
+        className="glass lighting"
+        aria-pressed={!!s.ride.highDetail}
+        onClick={() => s.toggleDetail()}
+      >
+        <I name="expand" size={18} /> High resolution{' '}
+        <strong>{s.ride.highDetail ? 'On' : 'Off'}</strong>
+        <span>{s.resolution}</span>
+      </button>
       <div className="ride-volume">
         <VolumeSlider
           label="Bike volume"
@@ -332,7 +349,8 @@ function Help({ s }: { s: Session }) {
           <strong>Explore on foot</strong>
           <p>
             Use the stick, arrows or WASD to walk. Tap Run or hold Shift to run. Drag to turn the
-            view or use Q and E. Switch between walking and riding with B when you have no order.
+            view or use Q and E. Tap the camera or press V for first-person view. Switch between
+            walking and riding with B when you have no order.
           </p>
         </div>
         <div>

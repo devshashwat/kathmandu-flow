@@ -1426,3 +1426,11 @@
     align-items: start;
   }
 }
+
+.ride-world button.perspective[aria-pressed='true']:not(.km-atlas button, .km-radar button) {
+  color: #132630;
+  background: var(--gold);
+}
+.rider-sheet .lighting[aria-pressed='true'] strong {
+  color: var(--gold);
+}

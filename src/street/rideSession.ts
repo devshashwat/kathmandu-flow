@@ -53,6 +53,7 @@ export class Session {
   start(id: StartId, explore: boolean) {
     this.started = true
     this.ride.onFoot = explore
+    this.ride.goldenHour = explore
     this.startName = explore ? exploreStarts.find(([key]) => key === id)?.[1] : undefined
     this.ride.initialLook = id === 'pashupatinath' ? 0.26 : 0
     this.profile.intro = !explore
@@ -183,9 +184,15 @@ export class Session {
     this.ride = {
       position: this.profile.pos,
       paused: true,
+      onResize: (width, height) => {
+        this.resolution = width + ' × ' + height
+        if (this.screen === 'settings') this.render()
+      },
       cameraZoom: (zoom) => {
         const aerial = zoom < 0.56
-        if (this.aerial === aerial) return
+        const leaveFirstPerson = this.ride.firstPerson && zoom < 1
+        if (this.aerial === aerial && !leaveFirstPerson) return
+        if (leaveFirstPerson) this.ride.firstPerson = false
         this.aerial = aerial
         this.render()
       },
@@ -200,6 +207,7 @@ export class Session {
         this.sync()
       },
       impact: (kind, speed) => this.crash(kind, speed),
+      footfall: (running) => this.sound.step(running),
       ambience: (cars, people, footArea) => this.sound.ambient(cars, people, footArea),
       report: (pos, speed) => this.report(pos, speed),
     }
@@ -209,6 +217,22 @@ export class Session {
   runLocked = false
   get onFoot() {
     return !!this.ride.onFoot
+  }
+  togglePerspective() {
+    if (!this.onFoot || this.ride.paused) return
+    this.ride.firstPerson = !this.ride.firstPerson
+    this.view?.centerWalk()
+    this.render()
+  }
+  resolution = ''
+  toggleDetail() {
+    this.ride.highDetail = !this.ride.highDetail
+    this.view?.resize()
+  }
+  toggleLighting() {
+    this.ride.goldenHour = !this.ride.goldenHour
+    this.view?.refresh()
+    this.render()
   }
   toggleRun() {
     if (!this.onFoot || this.ride.paused) return
@@ -222,6 +246,7 @@ export class Session {
     this.nextOffer = 0
     this.speed = 0
     this.runLocked = false
+    this.ride.firstPerson = false
     this.ride.onFoot = !this.onFoot
     this.clear()
     this.view?.recover(this.profile.pos)

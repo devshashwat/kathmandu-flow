@@ -226,6 +226,21 @@ export function movingScene(
           : 0
       mark.busy = !!rider && d < Math.max(14, 4 + closing * 3)
     }
+    // A freshly populated district can put a stationary car directly over
+    // the player. Omit those cars before building queues and collision bodies.
+    if (rider && !previousRider) {
+      for (const lane of traffic) {
+        const { s, reverse, start, speed, offset } = lane
+        lane.cars = lane.cars.filter((car) => {
+          const d = (time * speed + start + car.shift) % s.length
+          const p = s.at(reverse ? s.length - d : d)
+          const lateral = offset + car.bias
+          const dx = p.x - Math.sin(p.angle) * lateral - rx
+          const dz = p.z + Math.cos(p.angle) * lateral - rz
+          return Math.hypot(dx, dz) > vehicles[car.model].geometry.boundingBox!.max.x + 2
+        })
+      }
+    }
     previousRider = rider
     for (const { marks, s, cars, reverse, speed, start } of traffic) {
       for (let i = 0; i < cars.length; i++) {

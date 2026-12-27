@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added optional first-person walking with distance-based footsteps, a golden-hour light setting, and a higher-resolution option with a live pixel count.
+- Added highlights that follow the viewing angle on paving, softened puddle reflection edges, and kept cars clear of the player when a district loads.
+
 - Explore starts on foot, with a running toggle on touchscreens and Shift on keyboards. Switch to the bike off duty. Bike steering straightens faster, and hard turns cap speed.
 - Zoom past the rooftops to browse the whole city. Return to street level without moving the character.
 - Added a Pashupatinath starting point, gilded sanctuary, riverside galleries, ghats, shrines and bridges. Restored missing river sections.

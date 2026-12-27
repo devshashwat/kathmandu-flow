@@ -15,7 +15,6 @@ export class RideSound {
   private noise?: AudioBuffer
   private running = false
   private onFoot = false
-  private nextStep = 0
   private brake = false
   private nextTraffic = 0
   private nextFootsteps = 0
@@ -356,17 +355,16 @@ export class RideSound {
       0.06,
     )
     this.wind?.gain.setTargetAtTime(enabled && !onFoot ? 0.00145 * speed : 0, c.currentTime, 0.1)
-    if (enabled && onFoot && speed > 1 && c.currentTime >= this.nextStep) {
-      const run = speed > 9
-      const mix = this.streetVolume / 100
-      this.burst(run ? 350 : 425, 0.1, (run ? 0.28 : 0.21) * mix)
-      this.burst(1250, 0.07, 0.055 * mix, 0.025)
-      this.nextStep = c.currentTime + (run ? 0.265 : 0.42)
-    }
     if (enabled && !onFoot && braking && !previousBrake && speed > 5) {
       this.burst(1700, 0.42, 0.24)
       this.tone(875, 425, 0.29, 0.058)
     }
+  }
+  step(run: boolean) {
+    if (!this.running || this.muted || !this.streetVolume) return
+    const mix = this.streetVolume / 100
+    this.burst(run ? 350 : 425, 0.1, (run ? 0.28 : 0.21) * mix)
+    this.burst(1250, 0.07, 0.055 * mix, 0.025)
   }
   ambient(cars: number, people: number, footArea = 0) {
     const t = this.c?.currentTime

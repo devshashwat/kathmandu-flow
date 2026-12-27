@@ -358,6 +358,7 @@ export function actors(id: number, stop: Stop) {
       picked: boolean,
       ride?: RiderPose,
       onFoot = false,
+      walkPhase = 0,
     ) {
       if (walker && dispatch) {
         hero.root.visible = !onFoot
@@ -366,8 +367,7 @@ export function actors(id: number, stop: Stop) {
           npc.root.visible = dispatch.root.visible = false
           walker.root.position.set(x, ground(x, z) + 0.12, z)
           walker.root.rotation.y = angle
-          phase += dt * speed * (speed > 3 ? 2.26 : 3.67)
-          walker.pose(phase, speed > 0.01, false, dt, 0, speed)
+          walker.pose(walkPhase, speed > 0.01, false, dt, 0, speed)
           return
         }
       }

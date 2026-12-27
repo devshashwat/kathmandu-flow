@@ -1,4 +1,4 @@
-import { advanceWalk } from './walking'
+import { advanceWalk, Gait } from './walking'
 import { fitStreets } from './streetFit'
 import { clearThamelLanes } from './thamel'
 import { fitBoundaries } from './streetFurniture'
@@ -114,6 +114,7 @@ export function createView(
   const city = new Scene(),
     moving = new Scene()
   const fronts = ride ? streetFronts(city) : undefined
+  const gait = new Gait()
   const cast = game ? actors(game.id, game.stop) : undefined
   if (cast) moving.add(cast.group)
   if (guide) moving.add(guide.mesh)
@@ -174,7 +175,8 @@ export function createView(
   city.add(sun, sky)
   const fill = new DirectionalLight(sun.color, sun.intensity * 0.88)
   fill.position.copy(sun.position)
-  moving.add(sky.clone(), fill)
+  const movingSky = sky.clone()
+  moving.add(movingSky, fill)
   const fog = (city.fog = moving.fog = new FogExp2('#c0d2e0', 0.00066))
   const grain = noiseMap()
   const material = districtMaterial(grain)
@@ -196,6 +198,27 @@ export function createView(
   })
   const composite = new Scene()
   const screen = new Mesh(new PlaneGeometry(2, 2), streetComposite(target))
+  let goldenHour: boolean | undefined
+  function lightCity(golden: boolean) {
+    if (goldenHour === golden) return
+    goldenHour = golden
+    // Lower the western sun and rebuild the static shadow map only on a switch.
+    if (golden) sun.position.set(-245, 95, 100)
+    else sun.position.set(200, 186, 128)
+    sun.color.set(golden ? '#ffbe80' : '#ffedcf')
+    sun.intensity = golden ? 3.55 : 3.03
+    sun.shadow.needsUpdate = true
+    sky.color.set(golden ? '#c5d7ff' : '#e1ebff')
+    sky.groundColor.set(golden ? '#f3ad80' : '#e4c5a3')
+    sky.intensity = golden ? 1.28 : 1.45
+    movingSky.copy(sky)
+    fill.position.copy(sun.position)
+    fill.color.copy(sun.color)
+    fill.intensity = sun.intensity * 0.88
+    fog.color.set(golden ? '#e8c2a6' : '#c0d2e0')
+    valley.lighting(golden)
+    screen.material.uniforms.golden.value = Number(golden)
+  }
   screen.frustumCulled = false
   composite.add(screen)
   let terrain: Mesh[] | undefined,
@@ -257,6 +280,7 @@ export function createView(
   }
   function recover(position: Position) {
     if (!ride) return
+    gait.phase = 0
     spill = undefined
     ride.recovering = false
     struckGoal = false
@@ -325,6 +349,24 @@ export function createView(
     if (!ride) return
     const velocity = Math.abs(bikeMotion.speed)
     const portrait = width < height
+    if (ride.onFoot && ride.firstPerson) {
+      const stride = reduced ? 0 : Math.min(1, velocity / 2)
+      const sway = Math.sin(gait.phase) * 0.022 * stride
+      const bob = -Math.cos(2 * gait.phase) * (0.018 + velocity * 0.003) * stride
+      eye.near = 0.08
+      eye.fov = portrait ? 82 : 72
+      eye.position.set(x + sway * Math.cos(viewYaw), y + 1.68 + bob, z - sway * Math.sin(viewYaw))
+      eye.rotation.set(look * 2 - 0.08, viewYaw, 0, 'YXZ')
+    } else {
+      followCamera(y, dt, velocity, portrait)
+    }
+    ride.report(
+      { x: x + worldOrigin[0], z: z + worldOrigin[1], yaw: ride.onFoot ? viewYaw : heading },
+      bikeMotion.speed * 3.6,
+    )
+  }
+  function followCamera(y: number, dt: number, velocity: number, portrait: boolean) {
+    if (!ride) return
     const down = spill ? collapse(spill.age) : 0
     const desired = officer
       ? 6.8
@@ -356,10 +398,6 @@ export function createView(
       x,
       y + (ride.onFoot ? 1.63 : 1.99) - down * 1.36 + look * (1.25 + boom * 0.24) + high * 0.052,
       z,
-    )
-    ride.report(
-      { x: x + worldOrigin[0], z: z + worldOrigin[1], yaw: ride.onFoot ? viewYaw : heading },
-      bikeMotion.speed * 3.6,
     )
   }
   function walk(enabled: boolean) {
@@ -400,16 +438,22 @@ export function createView(
     width = canvas.clientWidth
     height = canvas.clientHeight
     if (!width || !height) return
+    // The off-screen color and depth targets grow with the drawing buffer.
+    // Bound both pixel count and the longest edge even on ultra-wide screens.
+    const standard = compact ? 640000 : 1100000
+    const high = compact ? 2560000 : 3840 * 2160
+    const atlasBudget = compact ? 1300000 : 2073600
+    const budget = game ? (ride?.highDetail ? high : standard) : atlasBudget
     const ratio = Math.min(
-      2,
+      ride?.highDetail ? 3 : 2,
       devicePixelRatio,
-      Math.sqrt(
-        (game ? (compact ? 640000 : 1100000) : compact ? 1300000 : 2073600) / (width * height),
-      ),
+      Math.sqrt(budget / (width * height)),
+      renderer.capabilities.maxTextureSize / Math.max(width, height),
     )
     renderer.setPixelRatio(ratio)
     renderer.setSize(width, height, false)
-    target.setSize(Math.floor(width * ratio), Math.floor(height * ratio))
+    target.setSize(canvas.width, canvas.height)
+    ride?.onResize?.(canvas.width, canvas.height)
     dirty = true
     wake()
   }
@@ -446,7 +490,11 @@ export function createView(
         if (ride.onFoot) {
           // A walker can strafe or step back without spinning the camera.
           yaw = viewYaw = wrapAngle(yaw - turn * dt * 2.3)
+          const fromX = x,
+            fromZ = z
           advanceWalk(bikeMotion, dt, side, forward, yaw, !!ride.running, moveBike)
+          const running = bikeMotion.speed > 3
+          if (gait.advance(Math.hypot(x - fromX, z - fromZ), running)) ride.footfall?.(running)
           heading = bikeMotion.yaw
           if (wasMoving || side || forward || turn) dirty = true
         } else {
@@ -588,8 +636,12 @@ export function createView(
       screen.material.uniforms.planes.value.set(camera.near, camera.far)
       renderer.setRenderTarget(target)
       renderer.clear()
+      lightCity(!!ride?.goldenHour)
       valley.render(renderer, camera)
       renderer.render(city, camera)
+      screen.material.uniforms.sunDir.value
+        .copy(sun.position)
+        .transformDirection(camera.matrixWorldInverse)
       screen.material.uniforms.up.value.set(0, 1, 0).transformDirection(camera.matrixWorldInverse)
       const projection = camera.projectionMatrix.elements
       screen.material.uniforms.project.value.set(projection[0], projection[5])
@@ -627,7 +679,9 @@ export function createView(
           }
         : undefined,
       !!ride?.onFoot,
+      gait.phase,
     )
+    if (cast) cast.group.visible = !ride?.firstPerson
     const ambient = animation?.update(
       elapsed,
       ride ? [x, z] : undefined,
@@ -839,6 +893,10 @@ export function createView(
   function adjust(factor: number, rotation = 0) {
     if (officer || ride?.paused || !Number.isFinite(factor)) return
     if (ride) {
+      if (ride.firstPerson && factor !== 1) {
+        if (factor > 1) return
+        look = 0
+      }
       if (zoom * factor < 0.05 && ride.overview && !spill) {
         points.clear()
         ride.overview()
@@ -936,6 +994,15 @@ export function createView(
   return {
     focus,
     recover,
+    resize,
+    centerWalk() {
+      zoom = 1
+      boom = 3.65
+      look = 0
+      ride?.cameraZoom?.(zoom)
+      dirty = true
+      wake()
+    },
     aim() {
       const [u, v] = destination()
       if (ride) {

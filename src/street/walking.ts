@@ -32,3 +32,14 @@ export function advanceWalk(
     }
   }
 }
+
+// One half-cycle per footfall. Measure displacement after collision sliding,
+// before the district can change origin. Camera, legs and audio share the phase.
+export class Gait {
+  phase = 0
+  advance(distance: number, running: boolean) {
+    const before = Math.floor(this.phase / Math.PI)
+    this.phase += distance * (running ? 2.26 : 3.67)
+    return Math.floor(this.phase / Math.PI) !== before
+  }
+}

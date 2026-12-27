@@ -47,7 +47,27 @@ export function districtMaterial(noise: DataTexture) {
         )
         .replace(
           '#include <opaque_fragment>',
-          `#include <opaque_fragment>
+          `
+      #if NUM_DIR_LIGHTS > 0
+      // Paving occupies cells 40–42 in the facade atlas. Match the staggered
+      // joints drawn in facades.ts so only the stone faces catch the light.
+      vec2 tile=vMapUv*8.;
+      if (tile.y>=2. && tile.y<3. && tile.x<3. && vViewPosition.z<45.) {
+        vec2 size=tile.x<1.?vec2(24.,12.):tile.x<2.?vec2(48.,30.):vec2(30.,20.);
+        vec2 cell=(fract(tile)*256.-8.)/size;
+        cell.x+=.5*mod(floor(cell.y),2.);
+        vec2 edge=(.5-abs(fract(cell)-.5))*size;
+        float face=smoothstep(.45,2.,min(edge.x,edge.y));
+        float polish=face*(.3+.7*worn)*(1.-smoothstep(16.,45.,vViewPosition.z));
+        vec3 viewDir=normalize(vViewPosition);
+        float grazing=pow(1.-clamp(dot(viewDir,normal),0.,1.),3.);
+        vec3 ray=reflect(-viewDir,normal);
+        float shine=pow(max(0.,dot(ray,directionalLights[0].direction)),mix(12.,64.,worn));
+        outgoingLight+=polish*(vec3(.042,.055,.08)*grazing+
+          reflectedLight.directDiffuse*shine*(.6+1.8*grazing));
+      }
+      #endif
+      #include <opaque_fragment>
       if (vMapUv.y==0. && vMapUv.x>0. && vMapUv.x<.001) gl_FragColor.a=.08+.12*fine;
     `,
         )
@@ -62,6 +82,8 @@ export function streetComposite(target: WebGLRenderTarget) {
     uniforms: {
       picture: { value: target.texture },
       depthMap: { value: target.depthTexture },
+      golden: { value: 0 },
+      sunDir: { value: new Vector3() },
       up: { value: new Vector3() },
       project: { value: new Vector2() },
       planes: { value: new Vector2() },
@@ -70,7 +92,8 @@ export function streetComposite(target: WebGLRenderTarget) {
     fragmentShader: `varying vec2 coord;
     uniform sampler2D picture,depthMap;
     uniform vec2 planes,project;
-    uniform vec3 up;
+    uniform vec3 up, sunDir;
+    uniform float golden;
     float linearZ(float depth){
       return planes.x*planes.y/(planes.y-depth*(planes.y-planes.x));
     }
@@ -82,7 +105,9 @@ export function streetComposite(target: WebGLRenderTarget) {
       vec3 eye=normalize(ray);
       vec3 bounce=reflect(eye,normalize(up+vec3(ripple,0.,-ripple)));
       float incidence=clamp(-dot(eye,up),0.,1.);
-      vec3 reflection=vec3(.43,.58,.74);
+      float alignment=max(0.,dot(bounce,sunDir));
+      vec3 reflection=mix(vec3(.43,.58,.74),vec3(.87,.49,.28),golden);
+      reflection+=vec3(1.,.76,.42)*(pow(alignment,24.)*.35+pow(alignment,600.)*1.8);
       if (incidence<.86) {
         float travel=.35;
         for(int i=0;i<13;i++){
@@ -92,7 +117,10 @@ export function streetComposite(target: WebGLRenderTarget) {
           if(any(lessThan(point,vec2(0.)))||any(greaterThan(point,vec2(1.))))break;
           float sceneZ=linearZ(texture2D(depthMap,point).r);
           if(sceneZ < -p.z && sceneZ > -p.z-travel*.42){
-            reflection=texture2D(picture,point).rgb;
+            // Lose confidence gradually at the edge of the captured view.
+            vec2 border=min(point,1.-point);
+            float weight=smoothstep(.0,.055,min(border.x,border.y));
+            reflection=mix(reflection,texture2D(picture,point).rgb,weight);
             break;
           }
           travel*=1.47;

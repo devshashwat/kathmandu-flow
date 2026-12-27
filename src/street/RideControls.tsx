@@ -60,6 +60,9 @@ export function useRiderInput(s: Session) {
       }
       if (!down) return
       switch (k) {
+        case 'v':
+          s.togglePerspective()
+          break
         case 'b':
           s.switchMode()
           break

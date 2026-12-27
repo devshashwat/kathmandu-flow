@@ -361,7 +361,17 @@ function Rider({ roads, restart }: { roads: Road[]; restart: () => void }) {
               >
                 <I name={p.sound ? 'sound' : 'mute'} size={20} />
               </button>
-              {!s.onFoot && (
+              {s.onFoot ? (
+                <button
+                  className="circle-button floating perspective"
+                  aria-label="First-person view"
+                  aria-pressed={!!s.ride.firstPerson}
+                  title="First-person view (V)"
+                  onClick={() => s.togglePerspective()}
+                >
+                  <I name="camera" />
+                </button>
+              ) : (
                 <button
                   className="circle-button trophy floating"
                   aria-label="Leaderboard"
@@ -411,6 +421,7 @@ function Rider({ roads, restart }: { roads: Road[]; restart: () => void }) {
                   <>
                     <kbd>Q</kbd>
                     <kbd>E</kbd> Turn
+                    <kbd>V</kbd> View
                   </>
                 ) : (
                   <>

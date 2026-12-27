@@ -24,6 +24,11 @@ export type Ride = {
   brake: boolean
   lookBack?: boolean
   initialLook?: number
+  highDetail?: boolean
+  onResize?: (width: number, height: number) => void
+  goldenHour?: boolean
+  firstPerson?: boolean
+  footfall?: (running: boolean) => void
   onFoot?: boolean
   running?: boolean
   cameraZoom?: (zoom: number) => void

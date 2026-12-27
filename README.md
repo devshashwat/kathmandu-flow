@@ -4,6 +4,10 @@
 
 Choose **Delivery** or **Explore**, then tap a starting point. Start on Durbar Marg, at Boudhanath, Basantapur, Patan Durbar Square, Swayambhunath or Dharahara. Explore starts on foot and adds two starting points. Choose **Thamel** to walk along Thabahi Sadak or **Pashupatinath** to face the temple across the Bagmati. Tap **Ride bike** and then **Find orders** to start work.
 
+Explore opens at golden hour. Tap the camera or press **V** on foot to see the street at eye level. Drag to look up or down. Tap the camera again or zoom out to see your character. Footsteps follow the distance you move. The device’s reduced motion preference turns off camera sway.
+
+Use **Pause → Golden hour** to switch between late afternoon and daylight without leaving your route. **Pause → Settings & controls → High resolution** shows the current render size and lets you increase the pixel budget on larger or denser screens. Turn it off if movement slows down.
+
 In Delivery, accept the phone offer and follow the gold arrows. The first restaurant is just ahead. Brake alongside the seller at the edge of the road and tap **Pick up**. Follow the new route to the customer waiting at a numbered gate. Slow down within 9 m and tap **Deliver**. Restaurant and home are at least 1.25 km apart, and the road journey can be considerably longer.
 
 The city stays open between jobs. The minimap opens a searchable city map with 69 places to discover across Kathmandu and central Patan in Lalitpur. When you're off duty, pick a destination or tap a street to set a waypoint.
@@ -13,6 +17,7 @@ The city stays open between jobs. The minimap opens a searchable city map with 6
 | Action             | Phone                                                    | Keyboard and mouse                                     |
 | ------------------ | -------------------------------------------------------- | ------------------------------------------------------ |
 | Walk               | Move the stick. Drag the street to turn the camera.      | WASD or arrows to move, Q/E or drag to turn the camera |
+| First-person view  | Tap the camera on foot                                   | V                                                      |
 | Run                | Tap Run to toggle                                        | Hold Shift while moving                                |
 | Switch transport   | Tap Ride bike or Walk while off duty                     | B                                                      |
 | Ride               | Hold Gas and steer with the stick. Pull back to reverse. | WASD or arrows                                         |

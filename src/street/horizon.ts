@@ -17,6 +17,7 @@ import {
   ShaderMaterial,
   SphereGeometry,
   TextureLoader,
+  Vector3,
   type WebGLRenderer,
 } from 'three'
 import { local, rng, type Point } from './geometry'
@@ -38,6 +39,8 @@ export function noiseMap() {
 
 const noise = `
 uniform sampler2D grain;
+uniform vec3 sunDir;
+uniform float golden;
 float cloud(vec2 p){
   float n=texture2D(grain,p).r*.52;
   n+=texture2D(grain,p*2.11).r*.26;
@@ -54,16 +57,20 @@ varying vec3 dir;
 void main(){
   vec3 d=normalize(dir);
   float h=max(.0,d.y);
-  vec3 haze=vec3(.93,.869,.752);
+  vec3 haze=mix(vec3(.93,.869,.752),vec3(1.,.54,.29),golden);
   vec3 blue=mix(vec3(.34,.635,.89),vec3(.036,.24,.54),smoothstep(.1,.8,h));
+  blue=mix(blue,mix(vec3(.34,.42,.66),vec3(.045,.115,.34),smoothstep(.08,.75,h)),golden);
   vec3 sky=mix(haze,blue,1.-exp(-h*5.2));
-  float sun=max(0.,dot(d,normalize(vec3(.72,.67,.46))));
-  sky+=vec3(.76,.55,.26)*pow(sun,14.)+vec3(1.)*pow(sun,490.);
+  float sun=max(0.,dot(d,sunDir));
+  sky+=mix(vec3(.76,.55,.26),vec3(.78,.36,.12),golden)*pow(sun,14.);
+  sky+=vec3(1.,.85,.55)*pow(sun,490.);
   vec2 p=d.xz/max(.056,h);
   float m=cloud(p*vec2(.006,.015)+.74);
   float w=cloud(p*.036+.39);
   float clouds=smoothstep(.50,.69,m*.75+w*.25)*smoothstep(.05,.25,h);
-  sky=mix(sky,vec3(1.,.961,.911)*(.82+.31*w),clouds*.84);
+  vec3 cloudTint=mix(vec3(1.,.961,.911),mix(vec3(.59,.48,.52),vec3(1.,.67,.36),sun),golden);
+  sky=mix(sky,cloudTint*(.82+.31*w),clouds*.84);
+  sky+=vec3(1.,.94,.8)*smoothstep(.99989,.99996,sun)*(1.-clouds);
   gl_FragColor=vec4(sky,1.);
 }`
 
@@ -85,7 +92,7 @@ void main() {
   // changes. Tie the hillside detail and ridge shading to that coordinate.
   vec2 valley=(coord-.5)*vec2(59175.,57621.);
   float grainy=cloud(valley/11650.);
-  float light=max(0.,dot(n,normalize(vec3(.72,.67,.46))));
+  float light=max(0.,dot(n,sunDir));
   vec3 earth=mix(vec3(.056,.087,.058),vec3(.27,.21,.132),grainy);
   vec3 raw=texture2D(satellite,coord).rgb;
   vec2 centerUV=(coord*vec2(.60,.52)-vec2(.207,.173))/vec2(.16,.14);
@@ -125,6 +132,8 @@ void main() {
   vec3 air=mix(vec3(.435,.555,.70),vec3(.66,.69,.72),basin);
   air=mix(air,vec3(.52,.65,.8),smoothstep(11000.,45000.,d));
   float thin=1.-.76*smoothstep(2900.,5700.,altitude);
+  earth*=mix(vec3(1.),vec3(1.23,.85,.62),golden);
+  air=mix(air,vec3(.85,.52,.38),golden);
   vec3 color=mix(earth,air,mist*thin);
   color=mix(color,vec3(.94,.86,.75),.26*smoothstep(19000.,85000.,d)*thin);
   gl_FragColor=vec4(color,1.);
@@ -186,10 +195,15 @@ export function horizon(
   const mist = (world.fog = new FogExp2('#b8c6d4', 0.00052))
   const light = new DirectionalLight(sun.color, sun.intensity * 0.83)
   light.position.copy(sun.position)
+  const lighting = {
+    grain: { value: grain },
+    sunDir: { value: new Vector3() },
+    golden: { value: 0 },
+  }
   const dome = new Mesh(
     new SphereGeometry(150000, 32, 20),
     new ShaderMaterial({
-      uniforms: { grain: { value: grain } },
+      uniforms: lighting,
       side: BackSide,
       depthWrite: false,
       vertexShader: `varying vec3 dir;
@@ -198,7 +212,8 @@ export function horizon(
     }),
   )
   dome.renderOrder = -1
-  world.add(dome, light, sky.clone())
+  const skylight = sky.clone()
+  world.add(dome, light, skylight)
   const photo = { value: 0 }
   let serial = 0,
     disposed = false
@@ -223,7 +238,7 @@ export function horizon(
     new BufferGeometry(),
     new ShaderMaterial({
       uniforms: {
-        grain: { value: grain },
+        ...lighting,
         satellite: { value: satellite },
         usePhoto: photo,
         centre: { value: centre },
@@ -285,6 +300,15 @@ export function horizon(
   }
   return {
     focus,
+    lighting(golden: boolean) {
+      lighting.sunDir.value.copy(sun.position).normalize()
+      lighting.golden.value = Number(golden)
+      skylight.copy(sky)
+      light.color.copy(sun.color)
+      light.position.copy(sun.position)
+      light.intensity = sun.intensity * 0.83
+      mist.color.set(golden ? '#e8c2a6' : '#b8c6d4')
+    },
     render(renderer: WebGLRenderer, lens: PerspectiveCamera) {
       camera.copy(lens)
       mist.density = 0.00069 / (1 + Math.max(0, lens.position.y) / 420)

@@ -40,6 +40,28 @@ describe('Ride sessions', () => {
     expect(muted.profile.sound).toBe(false)
     muted.teardown()
   })
+  it('keeps lighting across transport changes and leaves eye level on zoom out or mounting', () => {
+    const s = new Session(roads)
+    s.ready = true
+    s.profile.sound = false
+    s.start('pashupatinath', true)
+    s.sync()
+    expect(s.ride.goldenHour).toBe(true)
+    s.togglePerspective()
+    expect(s.ride.firstPerson).toBe(true)
+    s.ride.cameraZoom?.(0.8)
+    expect(s.ride.firstPerson).toBe(false)
+    s.togglePerspective()
+    s.open('menu')
+    s.toggleLighting()
+    s.back()
+    s.switchMode()
+    expect(s.ride.firstPerson).toBe(false)
+    expect(s.ride.goldenHour).toBe(false)
+    s.togglePerspective()
+    expect(s.ride.firstPerson).toBe(false)
+    s.teardown()
+  })
   it('pauses at the city overview, returns to the same spot and keeps orders on the bike', () => {
     const s = new Session(roads)
     s.ready = true
